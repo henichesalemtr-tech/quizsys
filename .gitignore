@@ -1,0 +1,7 @@
+node_modules/
+.env
+github_info.text
+database/quiz.db
+database/quiz.db-wal
+database/quiz.db-shm
+*.log

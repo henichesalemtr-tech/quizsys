@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>الفرض التقييمي — مهارات Microsoft Office</title>
+  <meta name="description" content="نظام الاختبار الإلكتروني لمهارات Microsoft Office">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📝</text></svg>">
+</head>
+<body>
+<div id="app">
+
+  <!-- ═══════════════════════════════════════════
+       PAGE: LANDING PAGE (Root /)
+  ════════════════════════════════════════════ -->
+  <div id="page-landing" class="page">
+    <nav class="navbar">
+      <div class="navbar-brand">
+        <div class="brand-icon">📝</div>
+        <span id="landing-nav-title">الفرض التقييمي — مهارات Microsoft Office</span>
+      </div>
+      <div class="navbar-user" id="landing-nav-actions"></div>
+    </nav>
+
+    <div class="landing-wrapper">
+      <section class="landing-hero">
+        <span class="landing-badge">🎓 منصة التقييم الإلكتروني</span>
+        <h1 id="landing-title">الفرض التقييمي — مهارات Microsoft Office</h1>
+        <p class="landing-subtitle">
+          اختبار تقييمي إلكتروني شامل لقياس مهارات استخدام برامج حزمة Microsoft Office وفق ضوابط واضحة ونظام مراقبة ذكي.
+        </p>
+
+        <div class="landing-metrics">
+          <div class="landing-metric">
+            <span class="metric-value" id="landing-q-count">20</span>
+            <span class="metric-label">سؤالاً متنوعاً</span>
+          </div>
+          <div class="landing-metric">
+            <span class="metric-value" id="landing-points">20</span>
+            <span class="metric-label">العلامة الإجمالية</span>
+          </div>
+          <div class="landing-metric">
+            <span class="metric-value" id="landing-time">مفتوح</span>
+            <span class="metric-label">المدة الزمنية</span>
+          </div>
+          <div class="landing-metric">
+            <span class="metric-value" id="landing-timeout">5 ثوانٍ</span>
+            <span class="metric-label">مهلة المراقبة</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="landing-grid">
+        <div class="card landing-card">
+          <div class="card-header">
+            <h3>📋 التوجيهات والتعليمات الأساسية</h3>
+          </div>
+          <div id="landing-instructions" class="landing-instructions-body">
+            <div class="loading"><div class="spinner"></div> جارٍ تحميل التعليمات...</div>
+          </div>
+        </div>
+
+        <div class="landing-side-cards">
+          <div class="card landing-card">
+            <div class="card-header">
+              <h3>💻 البرامج المشمولة</h3>
+            </div>
+            <ul class="landing-programs">
+              <li><span class="badge program-word">Microsoft Word</span> <span>معالجة النصوص والتنسيق المتقدم</span></li>
+              <li><span class="badge program-powerpoint">Microsoft PowerPoint</span> <span>تصميم العروض التقديمية والحركات</span></li>
+              <li><span class="badge program-excel">Microsoft Excel</span> <span>الجداول الإلكترونية والصيغ والدوال</span></li>
+            </ul>
+          </div>
+
+          <div class="card landing-card landing-proctor-card">
+            <div class="card-header">
+              <h3>🛡️ نظام المراقبة الإلكترونية</h3>
+            </div>
+            <p id="landing-proctor-text">
+              يجب البقاء داخل صفحة الاختبار طوال مدة الإجابة. مغادرة الصفحة لمدة تتجاوز المهلة المحددة تؤدي إلى إلغاء علامة السؤال الحالي والانتقال تلقائياً إلى السؤال التالي مع تسجيل مخالفة.
+            </p>
+          </div>
+
+          <div class="card landing-card landing-access-card">
+            <div class="card-header">
+              <h3>🔗 طريقة دخول الطلبة</h3>
+            </div>
+            <p class="text-muted">
+              يتم الدخول إلى الاختبار عبر الرابط الشخصي الخاص بكل طالب والمُرسل من طرف الأستاذ المشرف.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════
+       PAGE: LOGIN (Admin / Direct Login)
+  ════════════════════════════════════════════ -->
+  <div id="page-login" class="page">
+    <div class="login-container">
+      <div class="login-logo">
+        <div class="logo-icon">📝</div>
+        <h1>الفرض التقييمي</h1>
+        <p>مهارات استخدام حزمة Microsoft Office</p>
+      </div>
+      <div class="login-card">
+        <h2>تسجيل الدخول</h2>
+        <div id="login-error" class="alert alert-danger hidden"></div>
+        <form id="login-form">
+          <div class="form-group">
+            <label class="form-label" for="inp-username">اسم المستخدم</label>
+            <input type="text" id="inp-username" class="form-control"
+                   placeholder="أدخل اسم المستخدم" autocomplete="username" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inp-password">كلمة المرور</label>
+            <input type="password" id="inp-password" class="form-control"
+                   placeholder="أدخل كلمة المرور" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-login">
+            <span>تسجيل الدخول</span>
+          </button>
+        </form>
+        <p class="text-muted text-center mt-3" style="font-size:.82rem">
+          نظام المراقبة الإلكترونية مفعّل — ابقَ في صفحة الاختبار طوال المدة
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════
+       PAGE: INVITE REGISTER (First visit to /<username>)
+  ════════════════════════════════════════════ -->
+  <div id="page-invite-register" class="page">
+    <div class="login-container">
+      <div class="login-logo">
+        <div class="logo-icon">🎓</div>
+        <h1>إنشاء حساب طالب</h1>
+        <p>مهارات استخدام حزمة Microsoft Office</p>
+      </div>
+      <div class="login-card">
+        <h2>أكمل بياناتك للبدء</h2>
+        <div id="inv-reg-error" class="alert alert-danger hidden"></div>
+        <form id="inv-reg-form">
+          <div class="form-group">
+            <label class="form-label" for="inv-first-name">الاسم</label>
+            <input type="text" id="inv-first-name" class="form-control" placeholder="أدخل اسمك الأول" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inv-last-name">اللقب</label>
+            <input type="text" id="inv-last-name" class="form-control" placeholder="أدخل لقبك" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inv-password">كلمة المرور</label>
+            <input type="password" id="inv-password" class="form-control" placeholder="اختر كلمة مرور (4 أحرف على الأقل)" required minlength="4">
+          </div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-inv-reg">
+            إرسال وإنشاء الحساب
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════
+       PAGE: INVITE LOGIN (Password only for claimed /<username>)
+  ════════════════════════════════════════════ -->
+  <div id="page-invite-login" class="page">
+    <div class="login-container">
+      <div class="login-logo">
+        <div class="logo-icon">🔑</div>
+        <h1>مرحباً بعودتك</h1>
+        <p id="inv-login-fullname" style="font-size:1rem;font-weight:600"></p>
+      </div>
+      <div class="login-card">
+        <h2>تسجيل الدخول</h2>
+        <div id="inv-login-error" class="alert alert-danger hidden"></div>
+        <form id="inv-login-form">
+          <div class="form-group">
+            <label class="form-label" for="inv-login-password">كلمة المرور</label>
+            <input type="password" id="inv-login-password" class="form-control" placeholder="أدخل كلمة المرور الخاصة بك" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-inv-login">
+            دخول
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════
+       PAGE: INSTRUCTIONS
+  ════════════════════════════════════════════ -->
+  <div id="page-instructions" class="page">
+    <nav class="navbar">
+      <div class="navbar-brand">
+        <div class="brand-icon">📝</div>
+        <span>الفرض التقييمي</span>
+      </div>
+      <div class="navbar-user">
+        <span class="user-name" id="nav-user-name"></span>
+        <button class="btn btn-ghost btn-sm" onclick="App.logout()">تسجيل الخروج</button>
+      </div>
+    </nav>
+
+    <div class="instructions-content">
+      <div class="instructions-header">
+        <h1>🎓 تعليمات الفرض التقييمي</h1>
+        <p>يرجى قراءة جميع التعليمات بعناية قبل الشروع في الاختبار</p>
+      </div>
+
+      <!-- Dynamic instructions loaded from server -->
+      <div id="instructions-body"></div>
+
+      <div class="warning-box">
+        <h4>⚠️ نظام المراقبة الإلكترونية</h4>
+        <p>
+          يخضع الاختبار لنظام مراقبة إلكتروني. يجب عليك البقاء في صفحة الاختبار طوال مدة الإجابة.
+          عند مغادرة صفحة الاختبار لمدة <strong id="violation-timeout-text">5 ثوانٍ</strong> أو أكثر،
+          سيتم إلغاء علامة السؤال الذي كنت تجيب عنه، مع تسجيل المخالفة.
+        </p>
+      </div>
+
+      <div class="instructions-section">
+        <h3>📋 الإجابات النموذجية</h3>
+        <p>احتفظ باسم المستخدم وكلمة المرور الخاصين بك، إذ ستتمكن من الاطلاع على الإجابات النموذجية
+          بعد انتهاء الاختبار وتصحيحه، عندما يقوم الأستاذ بتفعيل هذه الخاصية.</p>
+      </div>
+
+      <div class="instructions-section" id="retry-section" style="display:none">
+        <h3>🔄 فرصة إعادة الاختبار</h3>
+        <p>بعد إنهاء الاختبار وظهور علامتك، قد تتاح لك فرصة ثانية لإعادة الاختبار.
+          ستكون الأسئلة مختلفة، ولا يمكن التراجع عن قرار إعادة المحاولة بعد تأكيده.</p>
+      </div>
+
+      <div class="mt-4" style="display:flex;gap:.75rem;justify-content:flex-end">
+        <button class="btn btn-ghost" onclick="App.logout()">إلغاء</button>
+        <button class="btn btn-primary btn-lg" id="btn-start-exam">
+          🚀 بدء الاختبار
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════
+       PAGE: EXAM
+  ════════════════════════════════════════════ -->
+  <div id="page-exam" class="page">
+    <nav class="navbar">
+      <div class="navbar-brand">
+        <div class="brand-icon">📝</div>
+        <span>الفرض التقييمي — مهارات Microsoft Office</span>
+      </div>
+      <div class="navbar-user">
+        <span class="user-name" id="exam-user-name"></span>
+        <span id="exam-timer" class="timer-display"></span>
+      </div>
+    </nav>
+
+    <!-- Progress bar -->
+    <div style="padding:0 1.25rem">
+      <div class="progress-bar-wrap">
+        <div class="progress-bar" id="exam-progress-bar" style="width:0%"></div>
+      </div>
+    </div>
+
+    <div class="exam-layout">
+      <!-- Main question area -->
+      <div>
+        <div class="question-card" id="question-card">
+          <div class="question-header">
+            <span class="question-number" id="q-number">السؤال 1 / 20</span>
+            <div class="question-meta">
+              <span class="badge" id="q-program-badge"></span>
+            </div>
+          </div>
+          <div class="question-body">
+            <div class="question-text" id="q-text"></div>
+            <div id="q-options-container"></div>
+            <div class="explanation-box" id="q-explanation"></div>
+          </div>
+          <div class="question-footer">
+            <button class="btn btn-ghost" id="btn-prev" onclick="App.prevQuestion()">
+              &#x276F; السابق
+            </button>
+            <button class="btn btn-primary btn-lg" id="btn-submit-exam"
+                    onclick="App.confirmSubmit()" style="display:none">
+              ✅ تسليم الاختبار
+            </button>
+            <button class="btn btn-primary" id="btn-next" onclick="App.nextQuestion()">
+              التالي &#x276E;
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sidebar -->
+      <div class="exam-sidebar">
+        <!-- Violations -->
+        <div class="violation-counter" id="violation-counter">
+          <div class="count" id="violation-count">0</div>
+          <div class="label">مخالفة مسجّلة</div>
+        </div>
+
+        <!-- Progress -->
+        <div class="sidebar-card">
+          <h4>📊 التقدم</h4>
+          <div style="font-size:.9rem;color:var(--gray-600);margin-bottom:.6rem">
+            <span id="answered-count">0</span> / 20 سؤال تمت إجابته
+          </div>
+          <div class="progress-bar-wrap">
+            <div class="progress-bar" id="sidebar-progress" style="width:0%"></div>
+          </div>
+        </div>
+
+        <!-- Question grid -->
+        <div class="sidebar-card">
+          <h4>🗂️ الأسئلة</h4>
+          <div class="q-grid" id="q-grid"></div>
+          <div style="margin-top:.75rem;font-size:.8rem;color:var(--gray-500);display:flex;gap:.5rem;flex-wrap:wrap">
+            <span>■ <span style="color:var(--primary)">الحالي</span></span>
+            <span>■ <span style="color:var(--success)">مجاب</span></span>
+            <span>■ <span style="color:var(--gray-400)">لم يُجب</span></span>
+          </div>
+        </div>
+
+        <!-- Submit -->
+        <div class="sidebar-card">
+          <button class="btn btn-success btn-block" onclick="App.confirmSubmit()">
+            ✅ تسليم الاختبار
+          </button>
+          <p class="text-muted text-center mt-2" style="font-size:.8rem">
+            تأكد من الإجابة على جميع الأسئلة قبل التسليم
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════
+       PAGE: RESULT
+  ════════════════════════════════════════════ -->
+  <div id="page-result" class="page">
+    <nav class="navbar">
+      <div class="navbar-brand">
+        <div class="brand-icon">📝</div>
+        <span>نتيجة الاختبار</span>
+      </div>
+      <div class="navbar-user">
+        <span class="user-name" id="result-user-name"></span>
+        <button class="btn btn-ghost btn-sm" onclick="App.logout()">تسجيل الخروج</button>
+      </div>
+    </nav>
+
+    <div class="result-content">
+      <div class="result-hero" id="result-hero">
+        <h2 id="result-status-msg">✅ انتهى الاختبار بنجاح</h2>
+        <div class="result-score-circle" id="result-circle">
+          <div class="score-num" id="result-score-num">—</div>
+          <div class="score-denom">/ 20</div>
+        </div>
+        <div class="result-stats">
+          <div class="stat-box correct">
+            <div class="stat-num" id="res-correct">—</div>
+            <div class="stat-label">إجابات صحيحة</div>
+          </div>
+          <div class="stat-box wrong">
+            <div class="stat-num" id="res-wrong">—</div>
+            <div class="stat-label">إجابات خاطئة</div>
+          </div>
+          <div class="stat-box penalty">
+            <div class="stat-num" id="res-violations">—</div>
+            <div class="stat-label">مخالفات مسجّلة</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="res-grade">—</div>
+            <div class="stat-label">حالة الاختبار</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Retry option -->
+      <div id="retry-section-result" class="card text-center" style="display:none;margin-bottom:1.5rem">
+        <h3>🔄 فرصة أخرى</h3>
+        <div class="mt-3">
+          <button class="btn btn-primary btn-lg" onclick="App.confirmRetry()">🔄 فرصة أخرى — إعادة الاختبار</button>
+        </div>
+        <div class="alert alert-warning mt-3 text-center" style="justify-content:center;margin-bottom:0">
+          <span>⚠️</span>
+          <span><strong>تنبيه:</strong> يمكنك إعادة الاختبار، لكن الأسئلة ستكون مختلفة ولن تتمكن من التراجع عن هذه الخطوة بعد تأكيدها.</span>
+        </div>
+      </div>
+
+      <!-- Questions review (shown after teacher enables answers) -->
+      <div id="result-review-section" style="display:none">
+        <h3 class="mb-3">📖 مراجعة الإجابات</h3>
+        <div id="result-questions-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════
+       PAGE: ADMIN DASHBOARD
+  ════════════════════════════════════════════ -->
+  <div id="page-admin" class="page">
+    <nav class="navbar">
+      <div class="navbar-brand">
+        <div class="brand-icon">⚙️</div>
+        <span>لوحة التحكم — نظام الاختبار الإلكتروني</span>
+      </div>
+      <div class="navbar-user">
+        <span class="user-name" id="admin-user-name">مدير النظام</span>
+        <button class="btn btn-ghost btn-sm" onclick="App.logout()">تسجيل الخروج</button>
+      </div>
+    </nav>
+
+    <div class="admin-layout">
+      <!-- Sidebar nav -->
+      <aside class="admin-sidebar">
+        <ul class="admin-nav" id="admin-nav">
+          <li class="admin-nav-item active" data-panel="dashboard" onclick="Admin.switchPanel('dashboard')">
+            📊 لوحة التحكم
+          </li>
+          <li class="admin-nav-item" data-panel="students" onclick="Admin.switchPanel('students')">
+            👥 إدارة الطلبة
+          </li>
+          <li class="admin-nav-item" data-panel="attempts" onclick="Admin.switchPanel('attempts')">
+            📋 سجل المحاولات
+          </li>
+          <li class="admin-nav-item" data-panel="questions" onclick="Admin.switchPanel('questions')">
+            🗂️ بنك الأسئلة
+          </li>
+          <li class="admin-nav-item" data-panel="violations" onclick="Admin.switchPanel('violations')">
+            🚨 مراقبة المخالفات
+          </li>
+          <li class="admin-nav-item" data-panel="settings" onclick="Admin.switchPanel('settings')">
+            ⚙️ إعدادات النظام
+          </li>
+        </ul>
+      </aside>
+
+      <!-- Main content -->
+      <main class="admin-main">
+
+        <!-- Dashboard Panel -->
+        <div class="admin-panel active" id="panel-dashboard">
+          <div class="card-header" style="margin-bottom:1.25rem;border-bottom:none;padding-bottom:0">
+            <h2>📊 لوحة التحكم</h2>
+            <button class="btn btn-outline btn-sm" onclick="Admin.loadStats()">🔄 تحديث</button>
+          </div>
+          <div class="stats-grid" id="admin-stats-grid">
+            <div class="loading"><div class="spinner"></div> جارٍ التحميل...</div>
+          </div>
+          <div class="card mt-3">
+            <div class="card-header"><h3>📈 توزيع الدرجات</h3></div>
+            <div id="grade-distribution"></div>
+          </div>
+        </div>
+
+        <!-- Students Panel -->
+        <div class="admin-panel" id="panel-students">
+          <div class="card-header" style="margin-bottom:1.25rem;border-bottom:none;padding-bottom:0">
+            <h2>👥 إدارة الطلبة</h2>
+            <div class="d-flex gap-2" style="flex-wrap:wrap">
+              <button class="btn btn-danger btn-sm hidden" id="btn-bulk-delete-students" onclick="Admin.bulkDeleteStudents()">🗑️ حذف المحدد</button>
+              <button class="btn btn-outline btn-sm" onclick="Admin.showGenerateInvite()">🔗 توليد رابط طالب</button>
+              <button class="btn btn-outline btn-sm" onclick="Admin.showBulkInvite()">🔗 توليد متعدد</button>
+              <button class="btn btn-primary btn-sm" onclick="Admin.showAddStudent()">+ إضافة طالب</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:36px"><input type="checkbox" id="select-all-students" onchange="Admin.toggleAllStudents(this.checked)"></th>
+                    <th>#</th>
+                    <th>الاسم الكامل</th>
+                    <th>اسم المستخدم</th>
+                    <th>المحاولات</th>
+                    <th>أفضل علامة</th>
+                    <th>الحالة</th>
+                    <th>إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="students-tbody">
+                  <tr><td colspan="8"><div class="loading"><div class="spinner"></div> جارٍ التحميل...</div></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-3">
+            <div class="card-header">
+              <h3>🔗 روابط تسجيل الطلبة المولّدة</h3>
+              <div class="d-flex gap-2" style="flex-wrap:wrap">
+                <button class="btn btn-danger btn-sm hidden" id="btn-bulk-delete-invites" onclick="Admin.bulkDeleteInvites()">🗑️ حذف المحدد</button>
+                <button class="btn btn-primary btn-sm" onclick="Admin.printInviteQRs()">🖨️ طباعة QR Codes</button>
+                <button class="btn btn-outline btn-sm" onclick="Admin.loadInvites()">🔄 تحديث</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:36px"><input type="checkbox" id="select-all-invites" onchange="Admin.toggleAllInvites(this.checked)"></th>
+                    <th>#</th>
+                    <th>اسم المستخدم</th>
+                    <th>الرابط</th>
+                    <th>الحالة</th>
+                    <th>الطالب المسجّل</th>
+                    <th>إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="invites-tbody">
+                  <tr><td colspan="7"><div class="loading"><div class="spinner"></div> جارٍ التحميل...</div></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Attempts Panel -->
+        <div class="admin-panel" id="panel-attempts">
+          <div class="card-header" style="margin-bottom:1.25rem;border-bottom:none;padding-bottom:0">
+            <h2>📋 سجل المحاولات والنتائج</h2>
+            <div class="d-flex gap-2">
+              <button class="btn btn-outline btn-sm" onclick="Admin.loadAttempts()">🔄 تحديث</button>
+              <a href="/api/admin/export" class="btn btn-primary btn-sm" onclick="return Admin.exportCSV()">📥 تصدير CSV</a>
+            </div>
+          </div>
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>الاسم</th>
+                    <th>رقم المحاولة</th>
+                    <th>العلامة</th>
+                    <th>المخالفات</th>
+                    <th>الحالة</th>
+                    <th>تاريخ التسليم</th>
+                    <th>إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="attempts-tbody">
+                  <tr><td colspan="8"><div class="loading"><div class="spinner"></div> جارٍ التحميل...</div></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Questions Panel -->
+        <div class="admin-panel" id="panel-questions">
+          <div class="card-header" style="margin-bottom:1.25rem;border-bottom:none;padding-bottom:0">
+            <h2>🗂️ بنك الأسئلة</h2>
+          </div>
+
+          <!-- Filters -->
+          <div class="card mb-3" style="margin-bottom:1rem">
+            <div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end">
+              <div class="form-group" style="margin:0;flex:1;min-width:140px">
+                <label class="form-label">البرنامج</label>
+                <select class="form-control" id="q-filter-program" onchange="Admin.loadQuestions()">
+                  <option value="">الكل</option>
+                  <option value="word">Microsoft Word</option>
+                  <option value="powerpoint">Microsoft PowerPoint</option>
+                  <option value="excel">Microsoft Excel</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin:0;flex:1;min-width:140px">
+                <label class="form-label">مستوى الصعوبة</label>
+                <select class="form-control" id="q-filter-diff" onchange="Admin.loadQuestions()">
+                  <option value="">الكل</option>
+                  <option value="easy">سهل</option>
+                  <option value="medium">متوسط</option>
+                  <option value="hard">متقدم</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin:0;flex:1;min-width:140px">
+                <label class="form-label">نوع السؤال</label>
+                <select class="form-control" id="q-filter-type" onchange="Admin.loadQuestions()">
+                  <option value="">الكل</option>
+                  <option value="mcq">اختيار من متعدد</option>
+                  <option value="multi">اختيار متعدد</option>
+                  <option value="truefalse">صح أو خطأ</option>
+                  <option value="short">إجابة قصيرة</option>
+                  <option value="order">ترتيب الخطوات</option>
+                  <option value="match">المطابقة</option>
+                  <option value="scenario">سيناريو</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div id="questions-count" class="mb-3 text-muted"></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>البرنامج</th>
+                    <th>الصعوبة</th>
+                    <th>النوع</th>
+                    <th style="min-width:300px">السؤال</th>
+                    <th>الحالة</th>
+                    <th>إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="questions-tbody">
+                  <tr><td colspan="7"><div class="loading"><div class="spinner"></div> جارٍ التحميل...</div></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Violations Panel -->
+        <div class="admin-panel" id="panel-violations">
+          <div class="card-header" style="margin-bottom:1.25rem;border-bottom:none;padding-bottom:0">
+            <h2>🚨 مراقبة المخالفات</h2>
+          </div>
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>الطالب</th>
+                    <th>المحاولة</th>
+                    <th>العلامة</th>
+                    <th>المخالفات</th>
+                    <th>الحالة</th>
+                    <th>التفاصيل</th>
+                  </tr>
+                </thead>
+                <tbody id="violations-tbody">
+                  <tr><td colspan="7"><div class="loading"><div class="spinner"></div> جارٍ التحميل...</div></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings Panel -->
+        <div class="admin-panel" id="panel-settings">
+          <div class="card-header" style="margin-bottom:1.25rem;border-bottom:none;padding-bottom:0">
+            <h2>⚙️ إعدادات النظام</h2>
+          </div>
+
+          <div class="card mb-3" style="margin-bottom:1rem">
+            <div class="card-header"><h3>🔧 إعدادات الاختبار</h3></div>
+
+            <div class="form-group">
+              <label class="form-label" for="set-exam-title">اسم الاختبار</label>
+              <input type="text" class="form-control" id="set-exam-title" placeholder="مثال: الفرض التقييمي — مهارات Microsoft Office">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="set-exam-instructions">محتوى الصفحة الرئيسية (التوجيهات والتعليمات الأساسية)</label>
+              <textarea class="form-control" id="set-exam-instructions" rows="7" placeholder="اكتب التوجيهات والتعليمات التي ستظهر في الصفحة الرئيسية للطلبة..."></textarea>
+              <div class="form-hint">كل سطر يظهر بشكل منظم في بطاقة التوجيهات بالصفحة الرئيسية</div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">مهلة المراقبة (ثوانٍ قبل تسجيل المخالفة)</label>
+              <input type="number" class="form-control" id="set-violation-timeout" min="3" max="30">
+            </div>
+            <div class="form-group">
+              <label class="form-label">خصم المخالفة (نقاط لكل مخالفة)</label>
+              <input type="number" class="form-control" id="set-violation-penalty" min="0" max="5" step="0.5">
+            </div>
+            <div class="form-group">
+              <label class="form-label">الحد الزمني للاختبار (دقائق — 0 = بلا حد)</label>
+              <input type="number" class="form-control" id="set-time-limit" min="0">
+            </div>
+          </div>
+
+          <div class="card mb-3" style="margin-bottom:1rem">
+            <div class="card-header"><h3>🎚️ التحكم العام</h3></div>
+
+            <div class="form-group">
+              <label style="display:flex;align-items:center;gap:.6rem;cursor:pointer">
+                <input type="checkbox" id="set-allow-retry" style="width:18px;height:18px">
+                <span>السماح بإعادة الاختبار لجميع الطلبة</span>
+              </label>
+            </div>
+            <div class="form-group">
+              <label style="display:flex;align-items:center;gap:.6rem;cursor:pointer">
+                <input type="checkbox" id="set-answers-visible" style="width:18px;height:18px">
+                <span>إظهار الإجابات النموذجية للطلبة بعد التصحيح</span>
+              </label>
+            </div>
+            <div class="form-group">
+              <label style="display:flex;align-items:center;gap:.6rem;cursor:pointer">
+                <input type="checkbox" id="set-maintenance" style="width:18px;height:18px">
+                <span>وضع الصيانة (يمنع الوصول إلى الاختبار)</span>
+              </label>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:.75rem">
+            <button class="btn btn-primary" onclick="Admin.saveSettings()">💾 حفظ الإعدادات</button>
+            <button class="btn btn-outline" onclick="Admin.loadSettings()">🔄 إعادة تحميل</button>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+</div><!-- #app -->
+
+<!-- ══════════════════════════════════════════
+     VIOLATION OVERLAY
+════════════════════════════════════════════ -->
+<div id="violation-overlay">
+  <div style="font-size:4rem;margin-bottom:1rem">⚠️</div>
+  <h2>غادرت صفحة الاختبار!</h2>
+  <p>لقد تركت صفحة الاختبار. سيُسجَّل هذا الغياب كمخالفة إذا تجاوز المدة المحددة.</p>
+  <div id="violation-countdown">0</div>
+  <p>عد إلى الصفحة للمتابعة</p>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MODALS
+════════════════════════════════════════════ -->
+
+<!-- Confirm Submit -->
+<div class="modal-overlay" id="modal-submit">
+  <div class="modal">
+    <h3>✅ تأكيد تسليم الاختبار</h3>
+    <p>هل أنت متأكد من رغبتك في تسليم الاختبار؟</p>
+    <p id="unanswered-warning" class="alert alert-warning mt-2" style="display:none"></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-submit')">إلغاء</button>
+      <button class="btn btn-success" onclick="App.submitExam()">تسليم الاختبار</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm Retry -->
+<div class="modal-overlay" id="modal-retry">
+  <div class="modal">
+    <h3>🔄 تأكيد إعادة الاختبار</h3>
+    <p class="alert alert-warning">
+      تحذير: بمجرد تأكيد إعادة الاختبار لن تتمكن من التراجع. ستبدأ محاولة جديدة بأسئلة مختلفة.
+    </p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-retry')">إلغاء</button>
+      <button class="btn btn-primary" onclick="App.startRetry()">نعم، إعادة الاختبار</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Student -->
+<div class="modal-overlay" id="modal-add-student">
+  <div class="modal">
+    <h3>👤 إضافة طالب جديد</h3>
+    <div id="add-student-error" class="alert alert-danger hidden"></div>
+    <div class="form-group">
+      <label class="form-label">الاسم الكامل</label>
+      <input type="text" class="form-control" id="new-student-name" placeholder="مثال: محمد أحمد">
+    </div>
+    <div class="form-group">
+      <label class="form-label">اسم المستخدم</label>
+      <input type="text" class="form-control" id="new-student-username" placeholder="مثال: student01">
+    </div>
+    <div class="form-group">
+      <label class="form-label">كلمة المرور</label>
+      <input type="password" class="form-control" id="new-student-password" placeholder="كلمة مرور قوية">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-add-student')">إلغاء</button>
+      <button class="btn btn-primary" onclick="Admin.addStudent()">إضافة الطالب</button>
+    </div>
+  </div>
+</div>
+
+<!-- Generate Student Invite Link -->
+<div class="modal-overlay" id="modal-generate-invite">
+  <div class="modal">
+    <h3>🔗 توليد رابط تسجيل طالب</h3>
+    <div id="generate-invite-error" class="alert alert-danger hidden"></div>
+    <div class="form-group">
+      <label class="form-label" for="invite-custom-username">اسم المستخدم في الرابط (اختياري)</label>
+      <input type="text" class="form-control" dir="ltr" id="invite-custom-username" placeholder="مثال: xyzstudent01 (اتركه فارغاً للتوليد التلقائي)">
+      <div class="form-hint">سيكون الرابط على الشكل: <code dir="ltr" id="invite-preview-url"></code></div>
+    </div>
+    <div id="generated-invite-box" class="alert alert-success hidden" style="flex-direction:column;gap:.5rem">
+      <div><strong>تم توليد الرابط بنجاح!</strong></div>
+      <div style="display:flex;gap:.5rem;width:100%;align-items:center">
+        <input type="text" class="form-control" dir="ltr" id="generated-invite-url" readonly>
+        <button type="button" class="btn btn-primary btn-sm" onclick="Admin.copyInviteUrl()">نسخ</button>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-generate-invite')">إغلاق</button>
+      <button class="btn btn-primary" onclick="Admin.generateInvite()">توليد الرابط</button>
+    </div>
+  </div>
+</div>
+
+<!-- Bulk Generate Student Invite Links -->
+<div class="modal-overlay" id="modal-bulk-invite">
+  <div class="modal">
+    <h3>🔗 توليد روابط متعددة للطلبة</h3>
+    <div id="bulk-invite-error" class="alert alert-danger hidden"></div>
+    <div class="form-group">
+      <label class="form-label" for="bulk-invite-count">عدد الروابط المطلوب</label>
+      <input type="number" class="form-control" id="bulk-invite-count" value="20" min="1" max="100">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="bulk-invite-prefix">بادئة اسم المستخدم (اختياري)</label>
+      <input type="text" class="form-control" dir="ltr" id="bulk-invite-prefix" value="std_" placeholder="مثال: std_">
+      <div class="form-hint">سيتم إضافة رموز عشوائية بعد البادئة لكل طالب</div>
+    </div>
+    <div id="bulk-invite-success" class="alert alert-success hidden" style="flex-direction:column;gap:.6rem">
+      <div id="bulk-invite-msg"></div>
+      <button type="button" class="btn btn-primary btn-sm" onclick="Admin.printLastBulkQRs()">🖨️ طباعة QR Codes للروابط المولّدة</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-bulk-invite')">إغلاق</button>
+      <button class="btn btn-primary" onclick="Admin.generateBulkInvites()">توليد الروابط</button>
+    </div>
+  </div>
+</div>
+
+<!-- Attempt Detail -->
+<div class="modal-overlay" id="modal-attempt-detail">
+  <div class="modal" style="max-width:700px;max-height:85vh;overflow-y:auto">
+    <h3>📋 تفاصيل المحاولة</h3>
+    <div id="attempt-detail-body"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-attempt-detail')">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div id="toast-container"></div>
+
+<script src="/js/app.js"></script>
+</body>
+</html>
