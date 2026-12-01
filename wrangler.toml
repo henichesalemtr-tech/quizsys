@@ -1,0 +1,26 @@
+name = "quizsys"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "quizsys-db"
+database_id = "dfd1a057-5d42-4faf-a737-811baa856df8"
+
+[vars]
+# For production, override with: npx wrangler secret put JWT_SECRET
+JWT_SECRET = "arabic_quiz_secret_key_2026"
+JWT_EXPIRES_SECONDS = "28800"

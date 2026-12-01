@@ -7,7 +7,9 @@
     "start": "node server.js",
     "dev": "node server.js",
     "seed": "node database/seed.js",
-    "setup": "node database/seed.js && node server.js"
+    "setup": "node database/seed.js && node server.js",
+    "cf:dev": "wrangler dev",
+    "cf:deploy": "wrangler deploy"
   },
   "keywords": ["arabic", "quiz", "microsoft-office", "rtl"],
   "author": "",
