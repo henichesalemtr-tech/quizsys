@@ -619,6 +619,18 @@ const App = {
       return;
     }
 
+    // Trainees Ranking page: /ranking
+    if (slug === 'ranking') {
+      await Leaderboard.initRanking();
+      return;
+    }
+
+    // Top 10 Leaderboard page: /top10
+    if (slug === 'top10') {
+      await Leaderboard.initTop10();
+      return;
+    }
+
     // Dedicated Admin route: /admin-sa
     if (slug === 'admin-sa') {
       if (API.token && this.user && this.user.role === 'admin') {
@@ -652,6 +664,8 @@ const App = {
     const navActions = el('landing-nav-actions');
     if (navActions) {
       let html = '<a href="/test" class="btn btn-outline btn-sm">🎯 بوابة المراجعة الحرة</a>';
+      html += ' <a href="/ranking" class="btn btn-ghost btn-sm">📊 الترتيب</a>';
+      html += ' <a href="/top10" class="btn btn-ghost btn-sm">🏆 أفضل 10</a>';
       if (API.token && this.user && this.user.role === 'admin') {
         html += ' <a href="/admin-sa" class="btn btn-outline btn-sm">⚙️ لوحة التحكم</a>';
       }
@@ -2731,10 +2745,210 @@ const Admin = {
   },
 };
 
+// ══════════════════════════════════════════════════════════
+// LEADERBOARD & TOP 10 PAGES (/ranking, /top10)
+// ══════════════════════════════════════════════════════════
+const Leaderboard = {
+  _rankingItems: [],
+  _rankingBound: false,
+  _top10Bound: false,
+
+  _formatDuration(sec) {
+    if (sec === null || sec === undefined || Number.isNaN(sec)) return '—';
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return m > 0 ? `${m} د ${s} ث` : `${s} ث`;
+  },
+
+  _barClass(pct) {
+    if (pct >= 75) return 'high';
+    if (pct >= 50) return 'mid';
+    return 'low';
+  },
+
+  _rankBadge(rank) {
+    if (rank === 1) return '<span class="rank-pill rank-1">🥇 1</span>';
+    if (rank === 2) return '<span class="rank-pill rank-2">🥈 2</span>';
+    if (rank === 3) return '<span class="rank-pill rank-3">🥉 3</span>';
+    return `<span class="rank-pill">${rank}</span>`;
+  },
+
+  _populateExamSelect(selectEl, exams, currentValue) {
+    if (!selectEl) return;
+    const prev = currentValue || selectEl.value || 'all';
+    selectEl.innerHTML = '<option value="all">جميع المواد</option>' +
+      (exams || []).map(e => `<option value="${e.id}">${escapeHtml(e.title)}</option>`).join('');
+    selectEl.value = Array.from(selectEl.options).some(o => o.value === String(prev)) ? String(prev) : 'all';
+  },
+
+  async initRanking() {
+    document.title = 'ترتيب المتربصين — الفرض التقييمي والمراجعة';
+    showPage('page-ranking');
+    if (!this._rankingBound) {
+      this._rankingBound = true;
+      el('ranking-type-select').addEventListener('change', () => this.loadRanking());
+      el('ranking-exam-select').addEventListener('change', () => this.loadRanking());
+      el('btn-ranking-refresh').addEventListener('click', () => this.loadRanking());
+      el('ranking-search').addEventListener('input', () => this._renderRankingTable());
+    }
+    await this.loadRanking();
+  },
+
+  async loadRanking() {
+    const type = el('ranking-type-select').value || 'exam';
+    const examId = el('ranking-exam-select').value || 'all';
+    const tbody = el('ranking-table-body');
+    tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted" style="padding:2rem">جارٍ تحميل الترتيب...</td></tr>';
+
+    try {
+      const data = await API.get(`/leaderboard?type=${encodeURIComponent(type)}&exam_id=${encodeURIComponent(examId)}`);
+      this._populateExamSelect(el('ranking-exam-select'), data.exams, examId);
+      this._rankingItems = data.items || [];
+      this._renderRankingSummary(data);
+      this._renderRankingTable();
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger" style="padding:2rem">${escapeHtml(e.message)}</td></tr>`;
+    }
+  },
+
+  _renderRankingSummary(data) {
+    const items = data.items || [];
+    const total = items.length;
+    const topPct = total ? items[0].percentage : 0;
+    const avgPct = total ? Math.round((items.reduce((s, x) => s + x.percentage, 0) / total) * 10) / 10 : 0;
+    const modeLabel = data.type === 'practice' ? 'المراجعة' : 'الفرض التقييمي';
+
+    el('ranking-summary').innerHTML = `
+      <div class="stat-card">
+        <div class="stat-value">${total}</div>
+        <div class="stat-label">عدد المتربصين (${modeLabel})</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">${topPct}%</div>
+        <div class="stat-label">أعلى نسبة مئوية</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">${avgPct}%</div>
+        <div class="stat-label">متوسط النسبة المئوية</div>
+      </div>
+    `;
+  },
+
+  _renderRankingTable() {
+    const query = (el('ranking-search').value || '').trim().toLowerCase();
+    const tbody = el('ranking-table-body');
+    const filtered = query
+      ? this._rankingItems.filter(x => (x.full_name || '').toLowerCase().includes(query))
+      : this._rankingItems;
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted" style="padding:2rem">لا توجد نتائج مطابقة حالياً</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(item => `
+      <tr>
+        <td>${this._rankBadge(item.rank)}</td>
+        <td><strong>${escapeHtml(item.full_name)}</strong></td>
+        <td>${escapeHtml(item.exam_title || EXAM_SHORT_LABELS[item.exam_id] || '—')}</td>
+        <td><strong>${item.score}</strong> / ${item.total_possible}</td>
+        <td>
+          <div class="score-bar-wrap">
+            <div class="score-bar-track">
+              <div class="score-bar-fill ${this._barClass(item.percentage)}" style="width:${Math.min(100, item.percentage)}%"></div>
+            </div>
+            <span><strong>${item.percentage}%</strong></span>
+          </div>
+        </td>
+        <td>${item.attempts_count}</td>
+        <td>${this._formatDuration(item.duration_seconds)}</td>
+        <td class="text-muted" style="font-size:.82rem">${formatDate(item.submitted_at)}</td>
+      </tr>
+    `).join('');
+  },
+
+  async initTop10() {
+    document.title = 'أفضل 10 متربصين — Top 10';
+    showPage('page-top10');
+    if (!this._top10Bound) {
+      this._top10Bound = true;
+      el('top10-type-select').addEventListener('change', () => this.loadTop10());
+      el('top10-exam-select').addEventListener('change', () => this.loadTop10());
+      el('btn-top10-refresh').addEventListener('click', () => this.loadTop10());
+    }
+    await this.loadTop10();
+  },
+
+  async loadTop10() {
+    const type = el('top10-type-select').value || 'exam';
+    const examId = el('top10-exam-select').value || 'all';
+    const container = el('top10-content');
+    container.innerHTML = '<div class="loading"><div class="spinner"></div> جارٍ تحميل لوحة الشرف...</div>';
+
+    try {
+      const data = await API.get(`/leaderboard?type=${encodeURIComponent(type)}&exam_id=${encodeURIComponent(examId)}&limit=10`);
+      this._populateExamSelect(el('top10-exam-select'), data.exams, examId);
+      const items = data.items || [];
+
+      if (!items.length) {
+        container.innerHTML = '<div class="card text-center text-muted" style="padding:2.5rem">لا توجد محاولات مسلّمة في هذا القسم بعد.</div>';
+        return;
+      }
+
+      const top3 = items.slice(0, 3);
+      // Display podium order on desktop: #2, #1, #3
+      const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
+      const medals = { 1: '🥇', 2: '🥈', 3: '🥉' };
+
+      const podiumHtml = `
+        <div class="podium-grid">
+          ${podiumOrder.map(item => `
+            <div class="podium-card podium-${item.rank}">
+              <div class="podium-medal">${medals[item.rank]}</div>
+              <div class="rank-pill rank-${item.rank}">المركز ${item.rank}</div>
+              <div class="podium-name">${escapeHtml(item.full_name)}</div>
+              <div class="podium-subject">${escapeHtml(item.exam_title || EXAM_SHORT_LABELS[item.exam_id] || '')}</div>
+              <div class="podium-score">${item.percentage}%</div>
+              <div class="text-muted" style="font-size:.85rem">${item.score} / ${item.total_possible} • ${this._formatDuration(item.duration_seconds)}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      const rest = items.slice(3);
+      const restHtml = rest.length ? `
+        <div class="top10-list">
+          ${rest.map(item => `
+            <div class="top10-row">
+              <div>${this._rankBadge(item.rank)}</div>
+              <div class="top10-row-info">
+                <div class="top10-row-name">${escapeHtml(item.full_name)}</div>
+                <div class="top10-row-meta">${escapeHtml(item.exam_title || EXAM_SHORT_LABELS[item.exam_id] || '')} • ${this._formatDuration(item.duration_seconds)}</div>
+              </div>
+              <div class="score-bar-wrap" style="min-width:150px">
+                <div class="score-bar-track">
+                  <div class="score-bar-fill ${this._barClass(item.percentage)}" style="width:${Math.min(100, item.percentage)}%"></div>
+                </div>
+                <span><strong>${item.percentage}%</strong></span>
+              </div>
+              <div class="top10-row-score">${item.score} / ${item.total_possible}</div>
+            </div>
+          `).join('')}
+        </div>
+      ` : '';
+
+      container.innerHTML = podiumHtml + restHtml;
+    } catch (e) {
+      container.innerHTML = `<div class="alert alert-danger">${escapeHtml(e.message)}</div>`;
+    }
+  },
+};
+
 // Expose to global scope
-window.App      = App;
-window.Admin    = Admin;
-window.Practice = Practice;
+window.App         = App;
+window.Admin       = Admin;
+window.Practice    = Practice;
+window.Leaderboard = Leaderboard;
 
 // ── Bootstrap ──────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => App.init());

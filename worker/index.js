@@ -279,6 +279,58 @@ async function loadFullQuestionMap(db, questions) {
   return new Map(results.map(q => [q.id, q]));
 }
 
+function computeDurationSeconds(startedAt, submittedAt) {
+  if (!startedAt || !submittedAt) return null;
+  const start = new Date(String(startedAt).replace(' ', 'T') + (String(startedAt).includes('Z') ? '' : 'Z')).getTime();
+  const end = new Date(String(submittedAt).replace(' ', 'T') + (String(submittedAt).includes('Z') ? '' : 'Z')).getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+  return Math.round((end - start) / 1000);
+}
+
+function compareLeaderboardEntries(a, b) {
+  if (b.percentage !== a.percentage) return b.percentage - a.percentage;
+  if (b.score !== a.score) return b.score - a.score;
+  if (a.duration_seconds !== null && b.duration_seconds !== null && a.duration_seconds !== b.duration_seconds) {
+    return a.duration_seconds - b.duration_seconds;
+  }
+  return String(a.submitted_at || '').localeCompare(String(b.submitted_at || ''));
+}
+
+function buildRankedList(rows, keyFn) {
+  const bestByTrainee = new Map();
+  for (const row of rows) {
+    const key = keyFn(row);
+    if (!key) continue;
+    const totalPossible = Number(row.total_possible) > 0 ? Number(row.total_possible) : 0;
+    const score = Number(row.score) || 0;
+    const percentage = totalPossible > 0 ? Math.round((score / totalPossible) * 1000) / 10 : 0;
+    const candidate = {
+      full_name: String(row.full_name || '').trim() || 'متربص',
+      exam_id: Number(row.exam_id) || 1,
+      exam_title: row.exam_title || '',
+      score: Math.round(score * 100) / 100,
+      total_possible: totalPossible,
+      percentage,
+      violations: Number(row.violations) || 0,
+      duration_seconds: computeDurationSeconds(row.started_at, row.submitted_at),
+      submitted_at: row.submitted_at || row.started_at || '',
+      attempts_count: 1,
+    };
+    const existing = bestByTrainee.get(key);
+    if (!existing) {
+      bestByTrainee.set(key, candidate);
+    } else {
+      existing.attempts_count += 1;
+      if (compareLeaderboardEntries(candidate, existing) < 0) {
+        candidate.attempts_count = existing.attempts_count;
+        bestByTrainee.set(key, candidate);
+      }
+    }
+  }
+  const sorted = Array.from(bestByTrainee.values()).sort(compareLeaderboardEntries);
+  return sorted.map((item, idx) => ({ rank: idx + 1, ...item }));
+}
+
 async function verifyPracticeToken(request, env) {
   const auth = request.headers.get('Authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
@@ -650,6 +702,54 @@ export default {
           exam_title: exam?.title || '', score: attempt.score, total_possible: attempt.total_possible,
           correct_count: graded.correct_count, wrong_count: questions.length - graded.correct_count,
           submitted_at: attempt.submitted_at, questions: graded.questions,
+        });
+      }
+
+      // ══ LEADERBOARD & TOP 10 ROUTES ═════════════════════════════════════════
+      if (path === '/api/leaderboard' && method === 'GET') {
+        await ensurePracticeSchema(db);
+        const type = url.searchParams.get('type') === 'practice' ? 'practice' : 'exam';
+        const rawExamId = String(url.searchParams.get('exam_id') || 'all');
+        const examId = /^\d+$/.test(rawExamId) ? parseInt(rawExamId, 10) : null;
+        const limit = /^\d+$/.test(String(url.searchParams.get('limit') || '')) ? parseInt(url.searchParams.get('limit'), 10) : 0;
+
+        const { results: exams } = await db.prepare('SELECT id, title FROM exams WHERE is_active=1 ORDER BY id ASC').all();
+
+        let rows = [];
+        if (type === 'practice') {
+          const sql = examId
+            ? `SELECT pa.id, pa.full_name, pa.exam_id, e.title as exam_title, pa.score, pa.total_possible, pa.started_at, pa.submitted_at
+               FROM practice_attempts pa LEFT JOIN exams e ON e.id = pa.exam_id
+               WHERE pa.status = 'submitted' AND pa.exam_id = ?`
+            : `SELECT pa.id, pa.full_name, pa.exam_id, e.title as exam_title, pa.score, pa.total_possible, pa.started_at, pa.submitted_at
+               FROM practice_attempts pa LEFT JOIN exams e ON e.id = pa.exam_id
+               WHERE pa.status = 'submitted'`;
+          const res = examId ? await db.prepare(sql).bind(examId).all() : await db.prepare(sql).all();
+          rows = res.results || [];
+        } else {
+          const sql = examId
+            ? `SELECT a.id, a.user_id, u.full_name, a.exam_id, e.title as exam_title, a.score, a.total_possible, a.violations, a.started_at, a.submitted_at
+               FROM attempts a JOIN users u ON u.id = a.user_id LEFT JOIN exams e ON e.id = a.exam_id
+               WHERE a.status IN ('submitted','graded') AND u.role = 'student' AND a.exam_id = ?`
+            : `SELECT a.id, a.user_id, u.full_name, a.exam_id, e.title as exam_title, a.score, a.total_possible, a.violations, a.started_at, a.submitted_at
+               FROM attempts a JOIN users u ON u.id = a.user_id LEFT JOIN exams e ON e.id = a.exam_id
+               WHERE a.status IN ('submitted','graded') AND u.role = 'student'`;
+          const res = examId ? await db.prepare(sql).bind(examId).all() : await db.prepare(sql).all();
+          rows = res.results || [];
+        }
+
+        const ranked = buildRankedList(rows, (r) =>
+          type === 'practice'
+            ? String(r.full_name || '').trim().toLowerCase()
+            : String(r.user_id)
+        );
+        const items = limit > 0 ? ranked.slice(0, limit) : ranked;
+        return json({
+          type,
+          exam_id: examId ? String(examId) : 'all',
+          exams: exams || [],
+          total_participants: ranked.length,
+          items,
         });
       }
 
