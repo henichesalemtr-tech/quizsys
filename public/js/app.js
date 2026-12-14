@@ -20,12 +20,13 @@ const API = {
   clearToken() { this.token = null; localStorage.removeItem('quiz_token'); localStorage.removeItem('quiz_user'); },
   loadToken() { this.token = localStorage.getItem('quiz_token'); },
 
-  async request(method, path, body) {
+  async request(method, path, body, tokenOverride) {
     const opts = {
       method,
       headers: { 'Content-Type': 'application/json' },
     };
-    if (this.token) opts.headers['Authorization'] = 'Bearer ' + this.token;
+    const token = tokenOverride || this.token;
+    if (token) opts.headers['Authorization'] = 'Bearer ' + token;
     if (body)       opts.body = JSON.stringify(body);
 
     const res = await fetch(this.base + path, opts);
@@ -34,10 +35,10 @@ const API = {
     return data;
   },
 
-  get  (path)       { return this.request('GET',    path); },
-  post (path, body) { return this.request('POST',   path, body); },
-  patch(path, body) { return this.request('PATCH',  path, body); },
-  del  (path)       { return this.request('DELETE', path); },
+  get  (path, token)       { return this.request('GET',    path, null, token); },
+  post (path, body, token) { return this.request('POST',   path, body, token); },
+  patch(path, body, token) { return this.request('PATCH',  path, body, token); },
+  del  (path, token)       { return this.request('DELETE', path, null, token); },
 };
 
 function el(id)  { return document.getElementById(id); }
@@ -68,8 +69,21 @@ function formatDate(str) {
   return d.toLocaleDateString('ar-SA', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-const PROGRAM_LABELS = { word: 'Microsoft Word', powerpoint: 'Microsoft PowerPoint', excel: 'Microsoft Excel' };
-const PROGRAM_CLASSES = { word: 'program-word', powerpoint: 'program-powerpoint', excel: 'program-excel' };
+const PROGRAM_LABELS = {
+  word: 'Microsoft Word',
+  powerpoint: 'Microsoft PowerPoint',
+  excel: 'Microsoft Excel',
+  os_intro: 'مدخل إلى نظام التشغيل',
+  file_system: 'نظام الملفات والتخزين',
+};
+const PROGRAM_CLASSES = {
+  word: 'program-word',
+  powerpoint: 'program-powerpoint',
+  excel: 'program-excel',
+  os_intro: 'program-os_intro',
+  file_system: 'program-file_system',
+};
+const EXAM_SHORT_LABELS = { 1: 'Microsoft Office', 2: 'أنظمة التشغيل ونظام الملفات' };
 const DIFFICULTY_LABELS = { easy: 'سهل', medium: 'متوسط', hard: 'متقدم' };
 const TYPE_LABELS = {
   mcq: 'اختيار من متعدد', multi: 'اختيار متعدد', truefalse: 'صح أو خطأ',
@@ -235,23 +249,343 @@ const Timer = {
 };
 
 // ══════════════════════════════════════════════════════════
-// DRAG-AND-DROP for ordering questions
+// SHARED ANSWER / REVIEW UI HELPERS
 // ══════════════════════════════════════════════════════════
-function enableDragSort(containerEl, onChange) {
-  let dragging = null;
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
 
-  containerEl.querySelectorAll('.order-item').forEach(item => {
-    item.setAttribute('draggable', 'true');
-    item.addEventListener('dragstart', e => { dragging = item; item.style.opacity = '.5'; });
-    item.addEventListener('dragend',   e => { item.style.opacity = '1'; dragging = null; onChange(); });
-    item.addEventListener('dragover',  e => {
-      e.preventDefault();
-      const rect = item.getBoundingClientRect();
-      const mid  = rect.top + rect.height / 2;
-      if (e.clientY < mid) containerEl.insertBefore(dragging, item);
-      else containerEl.insertBefore(dragging, item.nextSibling);
+function isAnswerProvided(value) {
+  if (value === undefined || value === null) return false;
+  if (typeof value === 'string') return value.trim() !== '';
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === 'object') return Object.values(value).some(v => v !== undefined && v !== null && String(v).trim() !== '');
+  return true;
+}
+
+function getMatchParts(options) {
+  const data = typeof options === 'string' ? JSON.parse(options) : options;
+  if (!data || typeof data !== 'object') return { items: [], matches: [] };
+  return {
+    items: data.items || data.left || [],
+    matches: data.matches || data.right || [],
+  };
+}
+
+function optionTextById(options, id) {
+  const list = Array.isArray(options) ? options : [];
+  const found = list.find(o => String(o.id) === String(id));
+  return found ? found.text : id;
+}
+
+/**
+ * Render the model / student answer as readable HTML (used in reviews + PDF).
+ */
+function formatAnswerValue(q, value) {
+  if (!isAnswerProvided(value)) {
+    return '<span class="text-muted">— لم تُجب —</span>';
+  }
+
+  switch (q.type) {
+    case 'mcq':
+    case 'truefalse':
+    case 'scenario':
+      return escapeHtml(optionTextById(q.options, value));
+
+    case 'multi':
+      return Array.isArray(value)
+        ? `<ul class="review-inline-list">${value.map(v => `<li>${escapeHtml(optionTextById(q.options, v))}</li>`).join('')}</ul>`
+        : escapeHtml(value);
+
+    case 'short':
+      return escapeHtml(value);
+
+    case 'order':
+      return Array.isArray(value)
+        ? `<ol class="review-inline-list">${value.map(v => `<li>${escapeHtml(optionTextById(q.options, v))}</li>`).join('')}</ol>`
+        : escapeHtml(value);
+
+    case 'match': {
+      const { items, matches } = getMatchParts(q.options);
+      const matchText = id => {
+        const m = matches.find(x => String(x.id) === String(id));
+        return m ? m.text : id;
+      };
+      return `<ul class="review-inline-list">${Object.entries(value).map(([key, val]) => {
+        const item = items.find(x => String(x.id) === String(key));
+        return `<li>${escapeHtml(item ? item.text : key)} <span class="review-arrow">←</span> ${escapeHtml(matchText(val))}</li>`;
+      }).join('')}</ul>`;
+    }
+
+    default:
+      return escapeHtml(value);
+  }
+}
+
+/**
+ * Build the answer input UI for any question type.
+ * onChange(answer) is fired whenever the student's answer changes.
+ */
+function buildAnswerUI(q, currentAnswer, onChange) {
+  const wrap = document.createElement('div');
+  const letters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
+
+  if (q.type === 'mcq' || q.type === 'truefalse' || q.type === 'scenario') {
+    const list = document.createElement('ul');
+    list.className = 'options-list';
+    (q.options || []).forEach((opt, i) => {
+      const li = document.createElement('li');
+      li.className = 'option-item' + (currentAnswer === opt.id ? ' selected' : '');
+      li.dataset.value = opt.id;
+      li.innerHTML = `
+        <div class="option-letter">${letters[i] || escapeHtml(opt.id)}</div>
+        <div class="option-text">${escapeHtml(opt.text)}</div>
+      `;
+      li.onclick = () => {
+        list.querySelectorAll('.option-item').forEach(x => x.classList.remove('selected'));
+        li.classList.add('selected');
+        onChange(opt.id);
+      };
+      list.appendChild(li);
     });
-  });
+    wrap.appendChild(list);
+  }
+
+  else if (q.type === 'multi') {
+    const list = document.createElement('ul');
+    list.className = 'options-list';
+    const selectedArr = Array.isArray(currentAnswer) ? currentAnswer.map(String) : [];
+    (q.options || []).forEach((opt, i) => {
+      const li = document.createElement('li');
+      li.className = 'option-item' + (selectedArr.includes(String(opt.id)) ? ' selected' : '');
+      li.dataset.value = opt.id;
+      li.innerHTML = `
+        <div class="option-letter" style="border-radius:4px">${letters[i] || escapeHtml(opt.id)}</div>
+        <div class="option-text">${escapeHtml(opt.text)}</div>
+      `;
+      li.onclick = () => {
+        li.classList.toggle('selected');
+        const sel = [...list.querySelectorAll('.option-item.selected')].map(x => x.dataset.value);
+        onChange(sel);
+      };
+      list.appendChild(li);
+    });
+    wrap.innerHTML = '<p class="text-muted mb-2" style="font-size:.85rem">اختر جميع الإجابات الصحيحة (قد تكون أكثر من إجابة)</p>';
+    wrap.appendChild(list);
+  }
+
+  else if (q.type === 'short') {
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'short-answer-input';
+    inp.placeholder = 'اكتب إجابتك هنا...';
+    inp.value = currentAnswer || '';
+    inp.addEventListener('input', () => onChange(inp.value));
+    wrap.appendChild(inp);
+  }
+
+  else if (q.type === 'order') {
+    const allOptions = Array.isArray(q.options) ? q.options : [];
+    const ordered = [];
+    const used = new Set();
+
+    const seed = Array.isArray(currentAnswer) && currentAnswer.length
+      ? currentAnswer
+      : allOptions.map(o => o.id);
+
+    for (const id of seed) {
+      const opt = allOptions.find(o => String(o.id) === String(id));
+      if (opt && !used.has(String(opt.id))) {
+        used.add(String(opt.id));
+        ordered.push(opt);
+      }
+    }
+    allOptions.forEach(o => {
+      if (!used.has(String(o.id))) {
+        used.add(String(o.id));
+        ordered.push(o);
+      }
+    });
+
+    const hint = document.createElement('p');
+    hint.className = 'text-muted mb-2';
+    hint.style.fontSize = '.85rem';
+    hint.textContent = 'رتّب الخطوات بالضغط على الأسهم ⬆️ ⬇️، أو اختر رقم الترتيب من القائمة. لا حاجة للسحب.';
+
+    const list = document.createElement('div');
+    list.className = 'order-list';
+
+    const emit = () => onChange(ordered.map(o => o.id));
+
+    const paint = () => {
+      list.innerHTML = '';
+      ordered.forEach((opt, idx) => {
+        const item = document.createElement('div');
+        item.className = 'order-item';
+        item.dataset.id = opt.id;
+        item.innerHTML = `
+          <span class="order-pos">${idx + 1}</span>
+          <span class="order-text">${escapeHtml(opt.text)}</span>
+          <span class="order-controls">
+            <button type="button" class="order-btn" data-move="up" title="تحريك لأعلى" aria-label="تحريك لأعلى" ${idx === 0 ? 'disabled' : ''}>▲</button>
+            <button type="button" class="order-btn" data-move="down" title="تحريك لأسفل" aria-label="تحريك لأسفل" ${idx === ordered.length - 1 ? 'disabled' : ''}>▼</button>
+            <select class="order-pos-select" title="نقل إلى الترتيب" aria-label="نقل إلى الترتيب">
+              ${ordered.map((_, pos) => `<option value="${pos}" ${pos === idx ? 'selected' : ''}>${pos + 1}</option>`).join('')}
+            </select>
+          </span>
+        `;
+
+        item.querySelector('[data-move="up"]').onclick = () => {
+          if (idx === 0) return;
+          const [moved] = ordered.splice(idx, 1);
+          ordered.splice(idx - 1, 0, moved);
+          emit();
+          paint();
+        };
+        item.querySelector('[data-move="down"]').onclick = () => {
+          if (idx === ordered.length - 1) return;
+          const [moved] = ordered.splice(idx, 1);
+          ordered.splice(idx + 1, 0, moved);
+          emit();
+          paint();
+        };
+        item.querySelector('.order-pos-select').onchange = (e) => {
+          const target = Number(e.target.value);
+          if (!Number.isInteger(target) || target === idx || target < 0 || target >= ordered.length) return;
+          const [moved] = ordered.splice(idx, 1);
+          ordered.splice(target, 0, moved);
+          emit();
+          paint();
+        };
+
+        list.appendChild(item);
+      });
+    };
+
+    paint();
+    wrap.appendChild(hint);
+    wrap.appendChild(list);
+  }
+
+  else if (q.type === 'match') {
+    const { items, matches } = getMatchParts(q.options);
+    const currentMatch = (currentAnswer && typeof currentAnswer === 'object') ? currentAnswer : {};
+
+    wrap.innerHTML = '<p class="text-muted mb-2" style="font-size:.85rem">طابق كل عنصر في العمود الأيمن مع ما يناسبه في العمود الأيسر</p>';
+
+    const container = document.createElement('div');
+    container.className = 'match-container';
+
+    items.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'match-row';
+
+      const leftDiv = document.createElement('div');
+      leftDiv.className = 'match-item';
+      leftDiv.textContent = item.text;
+
+      const arrow = document.createElement('span');
+      arrow.textContent = '←';
+      arrow.style.color = 'var(--gray-400)';
+
+      const sel = document.createElement('select');
+      sel.className = 'match-select';
+      sel.innerHTML = '<option value="">-- اختر --</option>' +
+        matches.map(m => `<option value="${escapeHtml(m.id)}" ${String(currentMatch[item.id]) === String(m.id) ? 'selected' : ''}>${escapeHtml(m.text)}</option>`).join('');
+
+      sel.addEventListener('change', () => {
+        const next = { ...(currentAnswer && typeof currentAnswer === 'object' ? currentAnswer : {}) };
+        next[item.id] = sel.value;
+        onChange(next);
+      });
+
+      row.appendChild(leftDiv);
+      row.appendChild(arrow);
+      row.appendChild(sel);
+      container.appendChild(row);
+    });
+
+    wrap.appendChild(container);
+  }
+
+  return wrap;
+}
+
+/**
+ * Build one review card (model answer + explanation) for exam / practice results.
+ */
+function buildReviewCard(q, index) {
+  const card = document.createElement('div');
+  card.className = 'card review-card';
+
+  const letters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
+  const correctAnswer = q.correct_answer;
+  let optionsHTML = '';
+
+  if (Array.isArray(q.options)) {
+    optionsHTML = '<ul class="options-list mt-2">' +
+      q.options.map((opt, idx) => {
+        const isCorrect = Array.isArray(correctAnswer)
+          ? correctAnswer.map(String).includes(String(opt.id))
+          : String(correctAnswer) === String(opt.id);
+        const isStudent = Array.isArray(q.student_answer)
+          ? q.student_answer.map(String).includes(String(opt.id))
+          : String(q.student_answer) === String(opt.id);
+        let cls = '';
+        if (isCorrect) cls = ' correct';
+        else if (isStudent) cls = ' wrong';
+        return `<li class="option-item${cls}">
+          <div class="option-letter">${letters[idx] || escapeHtml(opt.id)}</div>
+          <div class="option-text">${escapeHtml(opt.text)}${isCorrect ? ' ✅' : ''}${isStudent && !isCorrect ? ' ❌' : ''}</div>
+        </li>`;
+      }).join('') +
+      '</ul>';
+  }
+
+  let statusBadge = '';
+  if (q.is_correct === true) statusBadge = '<span class="badge badge-success">✅ صحيح</span>';
+  else if (q.is_correct === false) statusBadge = '<span class="badge badge-danger">❌ خطأ</span>';
+
+  const hasModel = correctAnswer !== undefined && correctAnswer !== null;
+  const modelBlock = hasModel
+    ? `<div class="review-answer-item correct">
+         <div class="review-label">الإجابة النموذجية</div>
+         <div>${formatAnswerValue(q, correctAnswer)}</div>
+       </div>`
+    : '';
+
+  card.innerHTML = `
+    <div class="review-head">
+      <span class="badge badge-gray">سؤال ${index + 1}</span>
+      <span class="badge ${PROGRAM_CLASSES[q.program] || 'badge-gray'}">${PROGRAM_LABELS[q.program] || escapeHtml(q.program)}</span>
+      ${TYPE_LABELS[q.type] ? `<span class="badge badge-gray">${TYPE_LABELS[q.type]}</span>` : ''}
+      ${statusBadge}
+    </div>
+    <p class="question-text" style="font-size:1rem">${escapeHtml(q.question_text)}</p>
+    ${optionsHTML}
+    <div class="review-answer-grid">
+      <div class="review-answer-item">
+        <div class="review-label">إجابتك</div>
+        <div>${formatAnswerValue(q, q.student_answer)}</div>
+      </div>
+      ${modelBlock}
+    </div>
+    ${q.explanation ? `<div class="explanation-box show"><strong>💡 التفسير:</strong> ${escapeHtml(q.explanation)}</div>` : ''}
+  `;
+
+  return card;
+}
+
+function renderReviewInto(container, questions) {
+  if (!container) return;
+  container.innerHTML = '';
+  if (!Array.isArray(questions) || !questions.length) {
+    container.innerHTML = '<p class="text-muted text-center">لا توجد أسئلة للمراجعة.</p>';
+    return;
+  }
+  questions.forEach((q, i) => container.appendChild(buildReviewCard(q, i)));
 }
 
 // ══════════════════════════════════════════════════════════
@@ -278,6 +612,12 @@ const App = {
     this._bindInviteLogin();
 
     const slug = decodeURIComponent(window.location.pathname).replace(/^\/+|\/+$/g, '');
+
+    // Open practice portal: /test
+    if (slug === 'test') {
+      await Practice.init();
+      return;
+    }
 
     // Dedicated Admin route: /admin-sa
     if (slug === 'admin-sa') {
@@ -311,11 +651,11 @@ const App = {
     showPage('page-landing');
     const navActions = el('landing-nav-actions');
     if (navActions) {
+      let html = '<a href="/test" class="btn btn-outline btn-sm">🎯 بوابة التدريب الحر</a>';
       if (API.token && this.user && this.user.role === 'admin') {
-        navActions.innerHTML = `<a href="/admin-sa" class="btn btn-outline btn-sm">⚙️ لوحة التحكم</a>`;
-      } else {
-        navActions.innerHTML = '';
+        html += ' <a href="/admin-sa" class="btn btn-outline btn-sm">⚙️ لوحة التحكم</a>';
       }
+      navActions.innerHTML = html;
     }
 
     try {
@@ -359,9 +699,11 @@ const App = {
 
       if (info.claimed) {
         el('inv-login-fullname').textContent = info.full_name || '';
+        if (el('inv-login-exam-title')) el('inv-login-exam-title').textContent = info.exam_title || '';
         el('inv-login-error').classList.add('hidden');
         showPage('page-invite-login');
       } else {
+        if (el('inv-reg-exam-title')) el('inv-reg-exam-title').textContent = info.exam_title || 'مهارات استخدام حزمة Microsoft Office';
         el('inv-reg-error').classList.add('hidden');
         showPage('page-invite-register');
       }
@@ -371,7 +713,7 @@ const App = {
     }
   },
 
-  async routeAfterLogin() {
+  async routeAfterLogin(opts = {}) {
     if (this.user.role === 'admin') {
       showPage('page-admin');
       el('admin-user-name').textContent = this.user.full_name;
@@ -383,8 +725,10 @@ const App = {
     el('result-user-name').textContent = this.user.full_name;
 
     // Check student exam status without creating an attempt
+    let checkStatus = 'ready';
     try {
       const check = await API.get('/exam/check');
+      checkStatus = check.status;
       if (check.status === 'in_progress') {
         const existing = await API.post('/exam/start', {});
         if (existing.resumed) {
@@ -417,6 +761,12 @@ const App = {
         }
       }
     } catch {}
+
+    // Direct start for invite link flow when ready
+    if (opts.directStart && checkStatus === 'ready') {
+      await this.startExam();
+      return;
+    }
 
     // Show instructions page for student to read and click "بدء الاختبار"
     await this._loadInstructions();
@@ -476,7 +826,7 @@ const App = {
         btn.disabled = false;
         btn.textContent = 'إرسال وإنشاء الحساب';
         toast('تم إنشاء حسابك بنجاح!', 'success');
-        await this.routeAfterLogin();
+        await this.routeAfterLogin({ directStart: true });
       } catch (err) {
         errEl.textContent = err.message;
         errEl.classList.remove('hidden');
@@ -506,7 +856,7 @@ const App = {
         localStorage.setItem('quiz_user', JSON.stringify(res.user));
         btn.disabled = false;
         btn.textContent = 'دخول';
-        await this.routeAfterLogin();
+        await this.routeAfterLogin({ directStart: true });
       } catch (err) {
         errEl.textContent = err.message;
         errEl.classList.remove('hidden');
@@ -636,10 +986,10 @@ const App = {
       btn.className = 'q-grid-btn';
       if (this.violatedQuestions.has(q.id)) btn.classList.add('violated');
       if (i === this.currentIndex) btn.classList.add('current');
-      else if (!this.violatedQuestions.has(q.id) && this.answers[q.id] !== undefined && this.answers[q.id] !== null && this.answers[q.id] !== '') btn.classList.add('answered');
+      else if (!this.violatedQuestions.has(q.id) && isAnswerProvided(this.answers[q.id])) btn.classList.add('answered');
     });
 
-    const answered = Object.keys(this.answers).filter(k => this.answers[k] !== undefined && this.answers[k] !== '' && this.answers[k] !== null).length;
+    const answered = Object.keys(this.answers).filter(k => isAnswerProvided(this.answers[k])).length;
     el('answered-count').textContent = answered;
     el('exam-progress-bar').style.width = (answered / this.questions.length * 100) + '%';
     el('sidebar-progress').style.width  = (answered / this.questions.length * 100) + '%';
@@ -718,143 +1068,11 @@ const App = {
 
   // ── Build options UI ───────────────────────────────────
   _buildOptions(q, currentAnswer) {
-    const wrap = document.createElement('div');
-
-    if (q.type === 'mcq' || q.type === 'truefalse' || q.type === 'scenario') {
-      const list = document.createElement('ul');
-      list.className = 'options-list';
-      const letters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
-      q.options.forEach((opt, i) => {
-        const li = document.createElement('li');
-        li.className = 'option-item' + (currentAnswer === opt.id ? ' selected' : '');
-        li.dataset.value = opt.id;
-        li.innerHTML = `
-          <div class="option-letter">${letters[i] || opt.id}</div>
-          <div class="option-text">${opt.text}</div>
-        `;
-        li.onclick = () => {
-          list.querySelectorAll('.option-item').forEach(x => x.classList.remove('selected'));
-          li.classList.add('selected');
-          this.answers[q.id] = opt.id;
-          this._saveAnswerDebounced(q.id, opt.id);
-          this._updateGrid();
-        };
-        list.appendChild(li);
-      });
-      wrap.appendChild(list);
-    }
-
-    else if (q.type === 'multi') {
-      const list = document.createElement('ul');
-      list.className = 'options-list';
-      const selectedArr = Array.isArray(currentAnswer) ? currentAnswer : [];
-      const letters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
-      q.options.forEach((opt, i) => {
-        const li = document.createElement('li');
-        li.className = 'option-item' + (selectedArr.includes(opt.id) ? ' selected' : '');
-        li.dataset.value = opt.id;
-        li.innerHTML = `
-          <div class="option-letter" style="border-radius:4px">${letters[i] || opt.id}</div>
-          <div class="option-text">${opt.text}</div>
-        `;
-        li.onclick = () => {
-          li.classList.toggle('selected');
-          const sel = [...list.querySelectorAll('.option-item.selected')].map(x => x.dataset.value);
-          this.answers[q.id] = sel;
-          this._saveAnswerDebounced(q.id, sel);
-          this._updateGrid();
-        };
-        list.appendChild(li);
-      });
-      wrap.innerHTML = '<p class="text-muted mb-2" style="font-size:.85rem">اختر جميع الإجابات الصحيحة (قد تكون أكثر من إجابة)</p>';
-      wrap.appendChild(list);
-    }
-
-    else if (q.type === 'short') {
-      const inp = document.createElement('input');
-      inp.type = 'text';
-      inp.className = 'short-answer-input';
-      inp.placeholder = 'اكتب إجابتك هنا...';
-      inp.value = currentAnswer || '';
-      inp.addEventListener('input', () => {
-        this.answers[q.id] = inp.value;
-        this._saveAnswerDebounced(q.id, inp.value);
-        this._updateGrid();
-      });
-      wrap.appendChild(inp);
-    }
-
-    else if (q.type === 'order') {
-      const list = document.createElement('div');
-      list.className = 'order-list';
-      const orderedIds = Array.isArray(currentAnswer) ? currentAnswer : q.options.map(o => o.id);
-      const orderedOpts = orderedIds.map(id => q.options.find(o => o.id === id)).filter(Boolean);
-      // Add any missing options at end
-      q.options.forEach(o => { if (!orderedOpts.find(x => x.id === o.id)) orderedOpts.push(o); });
-
-      wrap.innerHTML = '<p class="text-muted mb-2" style="font-size:.85rem">اسحب العناصر لترتيبها بشكل صحيح</p>';
-
-      orderedOpts.forEach(opt => {
-        const item = document.createElement('div');
-        item.className = 'order-item';
-        item.dataset.id = opt.id;
-        item.innerHTML = `<span class="drag-handle">⠿</span><span>${opt.text}</span>`;
-        list.appendChild(item);
-      });
-
-      wrap.appendChild(list);
-
-      enableDragSort(list, () => {
-        const ids = [...list.querySelectorAll('.order-item')].map(x => x.dataset.id);
-        this.answers[q.id] = ids;
-        this._saveAnswerDebounced(q.id, ids);
-        this._updateGrid();
-      });
-    }
-
-    else if (q.type === 'match') {
-      const data = typeof q.options === 'string' ? JSON.parse(q.options) : q.options;
-      const { items, matches } = data;
-      const currentMatch = currentAnswer || {};
-
-      wrap.innerHTML = '<p class="text-muted mb-2" style="font-size:.85rem">طابق كل عنصر في العمود الأيمن مع ما يناسبه في العمود الأيسر</p>';
-
-      const container = document.createElement('div');
-      container.className = 'match-container';
-
-      items.forEach(item => {
-        const row = document.createElement('div');
-        row.className = 'match-row';
-        const leftDiv = document.createElement('div');
-        leftDiv.className = 'match-item';
-        leftDiv.textContent = item.text;
-
-        const arrow = document.createElement('span');
-        arrow.textContent = '←';
-        arrow.style.color = 'var(--gray-400)';
-
-        const sel = document.createElement('select');
-        sel.className = 'match-select';
-        sel.innerHTML = '<option value="">-- اختر --</option>' +
-          matches.map(m => `<option value="${m.id}" ${currentMatch[item.id] === m.id ? 'selected' : ''}>${m.text}</option>`).join('');
-
-        sel.addEventListener('change', () => {
-          if (!this.answers[q.id] || typeof this.answers[q.id] !== 'object') this.answers[q.id] = {};
-          this.answers[q.id][item.id] = sel.value;
-          this._saveAnswerDebounced(q.id, this.answers[q.id]);
-          this._updateGrid();
-        });
-
-        row.appendChild(leftDiv);
-        row.appendChild(arrow);
-        row.appendChild(sel);
-        container.appendChild(row);
-      });
-
-      wrap.appendChild(container);
-    }
-
-    return wrap;
+    return buildAnswerUI(q, currentAnswer, (answer) => {
+      this.answers[q.id] = answer;
+      this._saveAnswerDebounced(q.id, answer);
+      this._updateGrid();
+    });
   },
 
   // ── Save answer (debounced) ────────────────────────────
@@ -897,9 +1115,7 @@ const App = {
   // ── Submit ─────────────────────────────────────────────
   confirmSubmit() {
     this._saveCurrentAnswer();
-    const unanswered = this.questions.filter(q =>
-      this.answers[q.id] === undefined || this.answers[q.id] === null || this.answers[q.id] === ''
-    ).length;
+    const unanswered = this.questions.filter(q => !isAnswerProvided(this.answers[q.id])).length;
 
     const warnEl = el('unanswered-warning');
     if (unanswered > 0) {
@@ -959,7 +1175,7 @@ const App = {
     else circle.classList.add('good');
 
     // Status message
-    el('result-status-msg').textContent = '✅ انتهى الاختبار بنجاح';
+    el('result-status-msg').textContent = '✅ انتهى الاختبار';
     el('result-user-name').textContent = this.user?.full_name || '';
 
     // علامتك النهائية (avoid duplicate on retry)
@@ -980,44 +1196,7 @@ const App = {
   },
 
   _renderResultReview(questions) {
-    const container = el('result-questions-list');
-    container.innerHTML = '';
-    const letters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
-
-    questions.forEach((q, i) => {
-      const card = document.createElement('div');
-      card.className = 'card mb-3';
-      card.style.marginBottom = '1rem';
-
-      let optionsHTML = '';
-      if (q.options && Array.isArray(q.options)) {
-        optionsHTML = '<ul class="options-list mt-2">' +
-          q.options.map((opt, idx) => {
-            const isCorrect = Array.isArray(q.correct_answer) ? q.correct_answer.includes(opt.id) : q.correct_answer === opt.id;
-            const isStudent = Array.isArray(q.student_answer) ? q.student_answer.includes(opt.id) : q.student_answer === opt.id;
-            let cls = '';
-            if (isCorrect) cls = ' correct';
-            else if (isStudent && !isCorrect) cls = ' wrong';
-            return `<li class="option-item${cls}">
-              <div class="option-letter">${letters[idx] || opt.id}</div>
-              <div class="option-text">${opt.text}${isCorrect ? ' ✅' : ''}${isStudent && !isCorrect ? ' ❌' : ''}</div>
-            </li>`;
-          }).join('') +
-          '</ul>';
-      }
-
-      card.innerHTML = `
-        <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem">
-          <span class="badge badge-gray">سؤال ${i + 1}</span>
-          <span class="badge ${PROGRAM_CLASSES[q.program]}">${PROGRAM_LABELS[q.program]}</span>
-          <span class="badge ${q.is_correct ? 'badge-success' : 'badge-danger'}">${q.is_correct ? '✅ صحيح' : '❌ خطأ'}</span>
-        </div>
-        <p class="question-text" style="font-size:1rem">${q.question_text}</p>
-        ${optionsHTML}
-        ${q.explanation ? `<div class="explanation-box show">💡 <strong>التفسير:</strong> ${q.explanation}</div>` : ''}
-      `;
-      container.appendChild(card);
-    });
+    renderReviewInto(el('result-questions-list'), questions);
   },
 
   confirmRetry() { openModal('modal-retry'); },
@@ -1063,10 +1242,461 @@ const App = {
 };
 
 // ══════════════════════════════════════════════════════════
+// OPEN PRACTICE PORTAL (/test)
+// ══════════════════════════════════════════════════════════
+const Practice = {
+  token: null,
+  attemptId: null,
+  fullName: '',
+  examId: 1,
+  examTitle: '',
+  questions: [],
+  answers: {},
+  violatedQuestions: null,
+  currentIndex: 0,
+  totalPossible: 0,
+  result: null,
+  subjects: [],
+  _saveTimer: null,
+  _bound: false,
+
+  async init() {
+    showPage('page-practice');
+    document.title = 'بوابة التدريب الحر — QuizSys';
+    this._bindOnce();
+    await this._loadInfo();
+    await this._restoreSession();
+  },
+
+  _bindOnce() {
+    if (this._bound) return;
+    this._bound = true;
+
+    const form = el('practice-start-form');
+    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); this.start(); });
+
+    el('pr-btn-prev')?.addEventListener('click', () => this.prev());
+    el('pr-btn-next')?.addEventListener('click', () => this.next());
+    el('pr-btn-submit')?.addEventListener('click', () => this.confirmSubmit());
+    el('pr-btn-result-print')?.addEventListener('click', () => this.printPdf());
+    el('pr-btn-restart')?.addEventListener('click', () => this.restart());
+  },
+
+  async _loadInfo() {
+    const note = el('practice-info-note');
+    try {
+      const info = await API.get('/practice/info');
+      this.subjects = info.subjects || [];
+      const container = el('practice-subjects');
+      if (container) {
+        container.innerHTML = this.subjects.map(s => {
+          const limitNote = s.limit > 0
+            ? `سيُعرض ${Math.min(s.limit, s.question_count)} سؤالاً من ${s.question_count}`
+            : `جميع الأسئلة المتاحة (${s.question_count})`;
+          return `
+            <label class="practice-subject-card ${s.enabled ? '' : 'disabled'}">
+              <input type="radio" name="practice-subject" value="${s.exam_id}" ${s.enabled ? '' : 'disabled'}>
+              <span class="practice-subject-body">
+                <span class="practice-subject-title">${escapeHtml(s.exam_title)}</span>
+                <span class="practice-subject-meta">${s.enabled ? limitNote : 'غير متاح حالياً'}</span>
+              </span>
+            </label>
+          `;
+        }).join('');
+
+        const enabled = this.subjects.filter(s => s.enabled);
+        const radios = container.querySelectorAll('input[name="practice-subject"]');
+        radios.forEach(r => { r.checked = false; });
+        if (enabled.length) {
+          const first = container.querySelector(`input[value="${enabled[0].exam_id}"]`);
+          if (first) first.checked = true;
+        }
+      }
+
+      if (!info.enabled) {
+        if (note) {
+          note.textContent = 'بوابة التدريب غير مفعّلة حالياً. يرجى المحاولة لاحقاً.';
+          note.classList.remove('hidden');
+        }
+        const btn = el('btn-practice-start');
+        if (btn) btn.disabled = true;
+      }
+    } catch (e) {
+      if (note) {
+        note.textContent = e.message || 'تعذر تحميل بيانات التدريب.';
+        note.classList.remove('hidden');
+      }
+    }
+  },
+
+  async _restoreSession() {
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem('quiz_practice_session') || 'null'); } catch {}
+    if (!saved?.token || !saved?.attempt_id) return;
+
+    try {
+      const res = await API.get('/practice/result/' + saved.attempt_id, saved.token);
+      this.token = saved.token;
+      this.attemptId = res.attempt_id;
+      this.fullName = res.full_name;
+      this.examId = res.exam_id;
+      this.examTitle = res.exam_title || EXAM_SHORT_LABELS[res.exam_id] || '';
+      this.totalPossible = res.total_possible;
+      this._showResult(res);
+    } catch {
+      sessionStorage.removeItem('quiz_practice_session');
+    }
+  },
+
+  async start() {
+    const nameInput = el('practice-fullname');
+    const fullName = (nameInput?.value || '').trim();
+    const selected = document.querySelector('input[name="practice-subject"]:checked');
+    const btn = el('btn-practice-start');
+
+    if (fullName.length < 2) {
+      toast('يرجى إدخال الاسم الكامل (حرفان على الأقل)', 'warning');
+      nameInput?.focus();
+      return;
+    }
+    if (!selected) {
+      toast('يرجى اختيار القسم', 'warning');
+      return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = 'جارٍ تجهيز الأسئلة...'; }
+    const note = el('practice-info-note');
+    note?.classList.add('hidden');
+
+    try {
+      const res = await API.post('/practice/start', {
+        full_name: fullName,
+        exam_id: Number(selected.value),
+      });
+
+      this.token = res.token;
+      this.attemptId = res.attempt_id;
+      this.fullName = res.full_name;
+      this.examId = res.exam_id;
+      this.examTitle = res.exam_title || EXAM_SHORT_LABELS[res.exam_id] || '';
+      this.questions = res.questions || [];
+      this.answers = res.answers || {};
+      this.currentIndex = 0;
+      this.totalPossible = res.total_possible || 0;
+      this.result = null;
+
+      sessionStorage.setItem('quiz_practice_session', JSON.stringify({
+        token: res.token,
+        attempt_id: res.attempt_id,
+      }));
+
+      this._showExamView();
+    } catch (e) {
+      toast(e.message, 'danger', 5000);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '🚀 ابدأ التدريب'; }
+    }
+  },
+
+  _showExamView() {
+    el('practice-setup').style.display = 'none';
+    el('practice-result-view').style.display = 'none';
+    el('practice-exam-view').style.display = 'block';
+
+    el('pr-exam-user').textContent = this.fullName;
+    el('pr-exam-title').textContent = this.examTitle;
+    el('pr-total-count').textContent = this.questions.length;
+
+    this._buildGrid();
+    this._renderQuestion(0);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  },
+
+  _buildGrid() {
+    const grid = el('pr-q-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    this.questions.forEach((q, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'q-grid-btn' + (i === 0 ? ' current' : '');
+      btn.textContent = i + 1;
+      btn.id = `pr-qgrid-${i}`;
+      btn.onclick = () => { this._saveCurrentAnswer(); this.currentIndex = i; this._renderQuestion(i); };
+      grid.appendChild(btn);
+    });
+  },
+
+  _updateProgress() {
+    this.questions.forEach((q, i) => {
+      const btn = el(`pr-qgrid-${i}`);
+      if (!btn) return;
+      btn.className = 'q-grid-btn';
+      if (i === this.currentIndex) btn.classList.add('current');
+      else if (isAnswerProvided(this.answers[q.id])) btn.classList.add('answered');
+    });
+
+    const answered = this.questions.filter(q => isAnswerProvided(this.answers[q.id])).length;
+    const pct = this.questions.length ? (answered / this.questions.length * 100) : 0;
+    el('pr-answered-count').textContent = answered;
+    el('pr-progress-bar').style.width = pct + '%';
+    el('pr-sidebar-progress').style.width = pct + '%';
+  },
+
+  _renderQuestion(index) {
+    const q = this.questions[index];
+    if (!q) return;
+
+    el('pr-q-number').textContent = `السؤال ${index + 1} / ${this.questions.length}`;
+    const badge = el('pr-q-program');
+    badge.textContent = PROGRAM_LABELS[q.program] || q.program;
+    badge.className = 'badge ' + (PROGRAM_CLASSES[q.program] || 'badge-gray');
+    el('pr-q-text').textContent = q.question_text;
+
+    el('pr-btn-prev').style.display = index === 0 ? 'none' : '';
+    el('pr-btn-next').style.display = index === this.questions.length - 1 ? 'none' : '';
+    el('pr-btn-submit').style.display = index === this.questions.length - 1 ? '' : 'none';
+
+    const container = el('pr-q-options');
+    container.innerHTML = '';
+    container.appendChild(buildAnswerUI(q, this.answers[q.id], (answer) => {
+      this.answers[q.id] = answer;
+      this._saveAnswerDebounced(q.id, answer);
+      this._updateProgress();
+    }));
+
+    this._updateProgress();
+  },
+
+  _saveAnswerDebounced(qId, answer) {
+    clearTimeout(this._saveTimer);
+    this._saveTimer = setTimeout(() => this._saveAnswer(qId, answer), 600);
+  },
+
+  async _saveAnswer(qId, answer) {
+    try {
+      await API.patch('/practice/answer', {
+        attempt_id: this.attemptId,
+        question_id: qId,
+        answer,
+      }, this.token);
+    } catch {}
+  },
+
+  _saveCurrentAnswer() {
+    const q = this.questions[this.currentIndex];
+    if (q && isAnswerProvided(this.answers[q.id])) {
+      this._saveAnswer(q.id, this.answers[q.id]);
+    }
+  },
+
+  prev() {
+    this._saveCurrentAnswer();
+    if (this.currentIndex > 0) {
+      this.currentIndex--;
+      this._renderQuestion(this.currentIndex);
+    }
+  },
+
+  next() {
+    this._saveCurrentAnswer();
+    if (this.currentIndex < this.questions.length - 1) {
+      this.currentIndex++;
+      this._renderQuestion(this.currentIndex);
+    }
+  },
+
+  confirmSubmit() {
+    this._saveCurrentAnswer();
+    const unanswered = this.questions.filter(q => !isAnswerProvided(this.answers[q.id])).length;
+    const warn = el('pr-submit-warning');
+    if (warn) {
+      if (unanswered > 0) {
+        warn.textContent = `تنبيه: لم تُجب على ${unanswered} سؤال. ستُحتسب كإجابات خاطئة.`;
+        warn.style.display = 'block';
+      } else {
+        warn.style.display = 'none';
+      }
+    }
+    openModal('modal-practice-submit');
+  },
+
+  async submit() {
+    closeModal('modal-practice-submit');
+    const btn = el('pr-btn-submit');
+    if (btn) btn.disabled = true;
+    clearTimeout(this._saveTimer);
+
+    try {
+      const res = await API.post('/practice/submit', {
+        attempt_id: this.attemptId,
+        answers: this.answers,
+      }, this.token);
+
+      this.result = res;
+      sessionStorage.setItem('quiz_practice_session', JSON.stringify({
+        token: this.token,
+        attempt_id: this.attemptId,
+      }));
+      this._showResult(res);
+    } catch (e) {
+      toast(e.message, 'danger', 5000);
+      if (btn) btn.disabled = false;
+    }
+  },
+
+  _showResult(res) {
+    this.result = res;
+    el('practice-setup').style.display = 'none';
+    el('practice-exam-view').style.display = 'none';
+    el('practice-result-view').style.display = 'block';
+
+    const total = res.total_possible || this.totalPossible || 0;
+    el('pr-result-score').textContent = res.score;
+    el('pr-result-total').textContent = `/ ${total}`;
+    el('pr-result-correct').textContent = res.correct_count;
+    el('pr-result-wrong').textContent = res.wrong_count;
+    el('pr-result-count').textContent = (res.questions || []).length;
+
+    const pct = total > 0 ? (res.score / total) * 100 : 0;
+    let gradeLabel = 'ضعيف';
+    if (pct >= 90) gradeLabel = 'ممتاز';
+    else if (pct >= 75) gradeLabel = 'جيد جداً';
+    else if (pct >= 60) gradeLabel = 'جيد';
+    else if (pct >= 50) gradeLabel = 'مقبول';
+    el('pr-result-grade').textContent = gradeLabel;
+
+    const circle = el('pr-result-circle');
+    circle.className = 'result-score-circle';
+    if (pct >= 75) circle.classList.add('excellent');
+    else if (pct < 50) circle.classList.add('poor');
+    else circle.classList.add('good');
+
+    el('pr-result-name').textContent = res.full_name;
+    el('pr-result-subject').textContent = res.exam_title || EXAM_SHORT_LABELS[res.exam_id] || '';
+    el('pr-result-date').textContent = formatDate(res.submitted_at);
+
+    renderReviewInto(el('pr-result-review'), res.questions || []);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  },
+
+  restart() {
+    clearTimeout(this._saveTimer);
+    sessionStorage.removeItem('quiz_practice_session');
+    this.token = null;
+    this.attemptId = null;
+    this.questions = [];
+    this.answers = {};
+    this.currentIndex = 0;
+    this.result = null;
+
+    el('practice-exam-view').style.display = 'none';
+    el('practice-result-view').style.display = 'none';
+    el('practice-setup').style.display = 'block';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    this._loadInfo();
+  },
+
+  _pdfQuestion(q, index, includeAnswers) {
+    const optionsHTML = Array.isArray(q.options)
+      ? `<ol class="opts">${q.options.map(o => `<li>${escapeHtml(o.text)}</li>`).join('')}</ol>`
+      : '';
+
+    let modelHTML = '';
+    if (includeAnswers && q.correct_answer !== undefined && q.correct_answer !== null) {
+      modelHTML = `<div class="model">
+        <div><strong>الإجابة النموذجية:</strong> ${formatAnswerValue(q, q.correct_answer)}</div>
+        ${q.explanation ? `<div class="exp"><strong>التفسير:</strong> ${escapeHtml(q.explanation)}</div>` : ''}
+      </div>`;
+    }
+
+    return `
+      <section class="q">
+        <div class="q-head">
+          <span class="q-num">${index + 1}</span>
+          <span class="q-type">${TYPE_LABELS[q.type] || escapeHtml(q.type)}</span>
+          <span class="q-type">${PROGRAM_LABELS[q.program] || escapeHtml(q.program)}</span>
+        </div>
+        <div class="q-text">${escapeHtml(q.question_text)}</div>
+        ${optionsHTML}
+        ${modelHTML}
+      </section>
+    `;
+  },
+
+  printPdf() {
+    const questions = this.result?.questions || [];
+    if (!questions.length) {
+      toast('لا توجد أسئلة لتحميلها', 'warning');
+      return;
+    }
+
+    const includeAnswers = el('pr-pdf-include-answers')?.checked !== false;
+    const win = window.open('', '_blank');
+    if (!win) {
+      toast('يرجى السماح بالنوافذ المنبثقة لإتمام التحميل', 'warning', 5000);
+      return;
+    }
+
+    const total = this.result.total_possible || this.totalPossible || 0;
+    const body = questions.map((q, i) => this._pdfQuestion(q, i, includeAnswers)).join('');
+
+    win.document.write(`<!DOCTYPE html>
+      <html lang="ar" dir="rtl">
+      <head>
+        <meta charset="UTF-8">
+        <title>أسئلة التدريب — ${escapeHtml(this.result.exam_title || '')}</title>
+        <style>
+          @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap');
+          * { box-sizing: border-box; margin: 0; padding: 0; }
+          body { font-family: 'IBM Plex Sans Arabic', sans-serif; direction: rtl; padding: 26px; color: #111827; background: #fff; line-height: 1.7; }
+          .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+          .btn-print { background: #1a56db; color: #fff; border: none; padding: 10px 22px; border-radius: 8px; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+          h1 { font-size: 22px; margin-bottom: 4px; }
+          .meta { color: #6b7280; font-size: 12.5px; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid #e5e7eb; }
+          .q { border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; break-inside: avoid; page-break-inside: avoid; }
+          .q-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+          .q-num { background: #1a56db; color: #fff; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+          .q-type { font-size: 11px; color: #6b7280; background: #f3f4f6; padding: 2px 8px; border-radius: 999px; }
+          .q-text { font-weight: 600; line-height: 1.85; margin-bottom: 8px; }
+          .opts { margin: 0; padding-inline-start: 22px; color: #374151; font-size: 14px; line-height: 1.9; }
+          .model { margin-top: 10px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+          .model ul, .model ol { padding-inline-start: 20px; }
+          .exp { margin-top: 4px; color: #065f46; }
+          @media print {
+            body { padding: 0; }
+            .toolbar { display: none; }
+            .q { box-shadow: none; }
+          }
+        </style>
+      </head>
+      <body>
+        <div class="toolbar">
+          <div>
+            <h1>أسئلة التدريب — ${escapeHtml(this.result.exam_title || '')}</h1>
+            <div class="meta">
+              الطالب: <strong>${escapeHtml(this.result.full_name || '')}</strong>
+              &nbsp;•&nbsp; العلامة: <strong>${this.result.score} / ${total}</strong>
+              &nbsp;•&nbsp; التاريخ: ${escapeHtml(formatDate(this.result.submitted_at))}
+            </div>
+          </div>
+          <button class="btn-print" onclick="window.print()">🖨️ طباعة / حفظ PDF</button>
+        </div>
+        ${body}
+      </body>
+      </html>`);
+    win.document.close();
+  },
+};
+
+// ══════════════════════════════════════════════════════════
 // ADMIN DASHBOARD
 // ══════════════════════════════════════════════════════════
 const Admin = {
   currentPanel: 'dashboard',
+  _practiceSubject: 1,
+  _practiceAttemptsCache: [],
+  _practiceSettings: null,
 
   init() {
     el('admin-user-name').textContent = App.user?.full_name || 'مدير النظام';
@@ -1085,6 +1715,7 @@ const Admin = {
       students:   () => this.loadStudents(),
       attempts:   () => this.loadAttempts(),
       questions:  () => this.loadQuestions(),
+      practice:   () => this.loadPractice(),
       violations: () => this.loadViolations(),
       settings:   () => this.loadSettings(),
     };
@@ -1204,41 +1835,77 @@ const Admin = {
     } catch (e) { toast(e.message, 'danger'); }
   },
 
+  _inviteSubject: 1,
+  _attemptSubject: 1,
+  _questionSubject: 1,
+  _attemptsCache: [],
+  _questionsCache: [],
+  _SUBJECT_PROGRAMS: {
+    1: ['word', 'powerpoint', 'excel'],
+    2: ['os_intro', 'file_system'],
+  },
+
+  _setSubjectTab(containerId, subjectId) {
+    document.querySelectorAll(`#${containerId} .subject-tab`).forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.subject) === Number(subjectId));
+    });
+  },
+
+  setInviteSubject(subjectId) {
+    this._inviteSubject = Number(subjectId) || 1;
+    this._setSubjectTab('invites-subject-tabs', this._inviteSubject);
+    this.renderInvites();
+  },
+
   async loadInvites() {
-    const selAll = el('select-all-invites');
-    if (selAll) selAll.checked = false;
-    el('btn-bulk-delete-invites')?.classList.add('hidden');
     try {
-      const invites = await API.get('/admin/invites');
-      this._invitesCache = invites;
-      const tbody = el('invites-tbody');
-      if (!tbody) return;
-      if (!invites.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-muted text-center" style="padding:1.5rem">لم يتم توليد أي روابط بعد</td></tr>';
-        return;
-      }
-      const origin = window.location.origin;
-      tbody.innerHTML = invites.map((inv, i) => {
-        const url = `${origin}/${inv.username}`;
-        const claimed = Boolean(inv.user_id || inv.claimed_at);
-        return `
-          <tr>
-            <td><input type="checkbox" class="invite-chk" value="${inv.id}" onchange="Admin.updateBulkInviteBtn()"></td>
-            <td>${i + 1}</td>
-            <td><code dir="ltr">${inv.username}</code></td>
-            <td><code dir="ltr">${url}</code></td>
-            <td><span class="badge ${claimed ? 'badge-success' : 'badge-warning'}">${claimed ? 'تم التسجيل' : 'بانتظار التسجيل'}</span></td>
-            <td>${inv.full_name || '—'}</td>
-            <td>
-              <button class="btn btn-outline btn-sm" onclick="Admin.copyInviteUrl('${url}')">نسخ</button>
-              <button class="btn btn-danger btn-sm" onclick="Admin.deleteInvite(${inv.id})">حذف</button>
-            </td>
-          </tr>
-        `;
-      }).join('');
+      this._invitesCache = await API.get('/admin/invites');
+      this.renderInvites();
     } catch (e) {
       toast(e.message, 'danger');
     }
+  },
+
+  renderInvites() {
+    const selAll = el('select-all-invites');
+    if (selAll) selAll.checked = false;
+    el('btn-bulk-delete-invites')?.classList.add('hidden');
+
+    const all = this._invitesCache || [];
+    const c1 = all.filter(inv => Number(inv.exam_id || 1) === 1).length;
+    const c2 = all.filter(inv => Number(inv.exam_id || 1) === 2).length;
+    if (el('invites-count-1')) el('invites-count-1').textContent = c1;
+    if (el('invites-count-2')) el('invites-count-2').textContent = c2;
+
+    const invites = all.filter(inv => Number(inv.exam_id || 1) === this._inviteSubject);
+    const tbody = el('invites-tbody');
+    if (!tbody) return;
+    if (!invites.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-muted text-center" style="padding:1.5rem">لا توجد روابط في هذا القسم بعد</td></tr>';
+      return;
+    }
+    const origin = window.location.origin;
+    tbody.innerHTML = invites.map((inv, i) => {
+      const url = `${origin}/${inv.username}`;
+      const claimed = Boolean(inv.user_id || inv.claimed_at);
+      const examLabel = EXAM_SHORT_LABELS[inv.exam_id] || inv.exam_title || 'Microsoft Office';
+      const examBadge = inv.exam_id === 2 ? 'badge-primary' : 'badge-gray';
+      return `
+        <tr>
+          <td><input type="checkbox" class="invite-chk" value="${inv.id}" onchange="Admin.updateBulkInviteBtn()"></td>
+          <td>${i + 1}</td>
+          <td><code dir="ltr">${inv.username}</code></td>
+          <td><span class="badge ${examBadge}">${examLabel}</span></td>
+          <td><code dir="ltr">${url}</code></td>
+          <td><span class="badge ${claimed ? 'badge-success' : 'badge-warning'}">${claimed ? 'تم التسجيل' : 'بانتظار التسجيل'}</span></td>
+          <td>${inv.full_name || '—'}</td>
+          <td>
+            <button class="btn btn-outline btn-sm" onclick="Admin.copyInviteUrl('${url}')">نسخ</button>
+            <button class="btn btn-danger btn-sm" onclick="Admin.deleteInvite(${inv.id})">حذف</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
   },
 
   toggleAllInvites(checked) {
@@ -1281,11 +1948,12 @@ const Admin = {
   async generateBulkInvites() {
     const count = parseInt(el('bulk-invite-count').value, 10);
     const prefix = el('bulk-invite-prefix').value.trim();
+    const exam_id = parseInt(el('bulk-invite-exam-id')?.value || '1', 10) || 1;
     const errEl = el('bulk-invite-error');
     errEl.classList.add('hidden');
 
     try {
-      const res = await API.post('/admin/invites/bulk', { count, prefix });
+      const res = await API.post('/admin/invites/bulk', { count, prefix, exam_id });
       const origin = window.location.origin;
       this._lastBulkInvites = res.invites.map(inv => ({
         username: inv.username,
@@ -1316,7 +1984,7 @@ const Admin = {
       const checkedIds = new Set([...document.querySelectorAll('.invite-chk:checked')].map(c => Number(c.value)));
       const source = checkedIds.size > 0
         ? this._invitesCache.filter(inv => checkedIds.has(inv.id))
-        : this._invitesCache;
+        : this._invitesCache.filter(inv => Number(inv.exam_id || 1) === this._inviteSubject);
       items = source.map(inv => ({
         username: inv.username,
         url: `${origin}/${inv.username}`,
@@ -1398,11 +2066,12 @@ const Admin = {
 
   async generateInvite() {
     const username = el('invite-custom-username').value.trim();
+    const exam_id = parseInt(el('invite-exam-id')?.value || '1', 10) || 1;
     const errEl = el('generate-invite-error');
     errEl.classList.add('hidden');
 
     try {
-      const res = await API.post('/admin/invites', { username });
+      const res = await API.post('/admin/invites', { username, exam_id });
       const url = `${window.location.origin}/${res.username}`;
       el('generated-invite-url').value = url;
       el('generated-invite-box').classList.remove('hidden');
@@ -1479,30 +2148,48 @@ const Admin = {
   },
 
   // ── Attempts ───────────────────────────────────────────
+  setAttemptSubject(subjectId) {
+    this._attemptSubject = Number(subjectId) || 1;
+    this._setSubjectTab('attempts-subject-tabs', this._attemptSubject);
+    this.renderAttempts();
+  },
+
   async loadAttempts() {
     try {
-      const attempts = await API.get('/admin/attempts');
-      const tbody = el('attempts-tbody');
-      if (!attempts.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="text-muted text-center" style="padding:2rem">لا توجد محاولات بعد</td></tr>';
-        return;
-      }
-      tbody.innerHTML = attempts.map((a, i) => `
-        <tr>
-          <td>${i + 1}</td>
-          <td><strong>${a.full_name}</strong><br><small class="text-muted">${a.username}</small></td>
-          <td>${a.attempt_number}</td>
-          <td>${a.status === 'submitted' || a.status === 'graded' ? `<strong>${a.score} / ${a.total_possible}</strong>` : '—'}</td>
-          <td>${a.violations > 0 ? `<span class="badge badge-danger">${a.violations}</span>` : '<span class="badge badge-success">0</span>'}</td>
-          <td>${this._statusBadge(a.status)}</td>
-          <td>${formatDate(a.submitted_at)}</td>
-          <td>
-            <button class="btn btn-outline btn-sm" onclick="Admin.viewAttempt(${a.id})">عرض</button>
-            ${a.status === 'submitted' ? `<button class="btn btn-ghost btn-sm" onclick="Admin.resetAttempt(${a.id})">إعادة</button>` : ''}
-          </td>
-        </tr>
-      `).join('');
+      this._attemptsCache = await API.get('/admin/attempts');
+      this.renderAttempts();
     } catch (e) { toast(e.message, 'danger'); }
+  },
+
+  renderAttempts() {
+    const all = this._attemptsCache || [];
+    const c1 = all.filter(a => Number(a.exam_id || 1) === 1).length;
+    const c2 = all.filter(a => Number(a.exam_id || 1) === 2).length;
+    if (el('attempts-count-1')) el('attempts-count-1').textContent = c1;
+    if (el('attempts-count-2')) el('attempts-count-2').textContent = c2;
+
+    const attempts = all.filter(a => Number(a.exam_id || 1) === this._attemptSubject);
+    const tbody = el('attempts-tbody');
+    if (!tbody) return;
+    if (!attempts.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-muted text-center" style="padding:2rem">لا توجد محاولات في هذا القسم بعد</td></tr>';
+      return;
+    }
+    tbody.innerHTML = attempts.map((a, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td><strong>${a.full_name}</strong><br><small class="text-muted">${a.username}</small></td>
+        <td>${a.attempt_number}</td>
+        <td>${a.status === 'submitted' || a.status === 'graded' ? `<strong>${a.score} / ${a.total_possible}</strong>` : '—'}</td>
+        <td>${a.violations > 0 ? `<span class="badge badge-danger">${a.violations}</span>` : '<span class="badge badge-success">0</span>'}</td>
+        <td>${this._statusBadge(a.status)}</td>
+        <td>${formatDate(a.submitted_at)}</td>
+        <td>
+          <button class="btn btn-outline btn-sm" onclick="Admin.viewAttempt(${a.id})">عرض</button>
+          ${a.status === 'submitted' ? `<button class="btn btn-ghost btn-sm" onclick="Admin.resetAttempt(${a.id})">إعادة</button>` : ''}
+        </td>
+      </tr>
+    `).join('');
   },
 
   _statusBadge(s) {
@@ -1584,39 +2271,79 @@ const Admin = {
   },
 
   // ── Questions ──────────────────────────────────────────
-  async loadQuestions() {
-    const program = el('q-filter-program').value;
-    const diff    = el('q-filter-diff').value;
-    const type    = el('q-filter-type').value;
-    let url = '/admin/questions';
-    const params = [];
-    if (program) params.push('program=' + program);
-    if (diff)    params.push('difficulty=' + diff);
-    if (type)    params.push('type=' + type);
-    if (params.length) url += '?' + params.join('&');
+  setQuestionSubject(subjectId) {
+    this._questionSubject = Number(subjectId) || 1;
+    this._setSubjectTab('questions-subject-tabs', this._questionSubject);
+    this._syncQuestionProgramOptions();
+    this.renderQuestions();
+  },
 
+  _syncQuestionProgramOptions() {
+    const sel = el('q-filter-program');
+    if (!sel) return;
+    const opts = this._questionSubject === 2
+      ? [
+          ['', 'الكل'],
+          ['os_intro', 'مدخل إلى نظام التشغيل'],
+          ['file_system', 'نظام الملفات والتخزين'],
+        ]
+      : [
+          ['', 'الكل'],
+          ['word', 'Microsoft Word'],
+          ['powerpoint', 'Microsoft PowerPoint'],
+          ['excel', 'Microsoft Excel'],
+        ];
+    sel.innerHTML = opts.map(([v, label]) => `<option value="${v}">${label}</option>`).join('');
+  },
+
+  async loadQuestions() {
     try {
-      const qs = await API.get(url);
-      el('questions-count').textContent = `إجمالي: ${qs.length} سؤال`;
-      const tbody = el('questions-tbody');
-      if (!qs.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-muted text-center" style="padding:2rem">لا توجد أسئلة تطابق الفلتر</td></tr>';
-        return;
-      }
-      tbody.innerHTML = qs.map((q, i) => `
-        <tr>
-          <td>${q.id}</td>
-          <td><span class="badge ${PROGRAM_CLASSES[q.program]}">${PROGRAM_LABELS[q.program]}</span></td>
-          <td><span class="badge ${q.difficulty === 'easy' ? 'badge-success' : q.difficulty === 'hard' ? 'badge-danger' : 'badge-warning'}">${DIFFICULTY_LABELS[q.difficulty]}</span></td>
-          <td><span class="badge badge-gray">${TYPE_LABELS[q.type]}</span></td>
-          <td>${q.question_text.substring(0, 100)}${q.question_text.length > 100 ? '...' : ''}</td>
-          <td><span class="badge ${q.is_active ? 'badge-success' : 'badge-danger'}">${q.is_active ? 'نشط' : 'معطّل'}</span></td>
-          <td>
-            <button class="btn btn-danger btn-sm" onclick="Admin.deleteQuestion(${q.id})">حذف</button>
-          </td>
-        </tr>
-      `).join('');
+      this._questionsCache = await API.get('/admin/questions');
+      this._syncQuestionProgramOptions();
+      this.renderQuestions();
     } catch (e) { toast(e.message, 'danger'); }
+  },
+
+  renderQuestions() {
+    const all = this._questionsCache || [];
+    const p1 = new Set(this._SUBJECT_PROGRAMS[1]);
+    const p2 = new Set(this._SUBJECT_PROGRAMS[2]);
+    if (el('questions-count-1')) el('questions-count-1').textContent = all.filter(q => p1.has(q.program)).length;
+    if (el('questions-count-2')) el('questions-count-2').textContent = all.filter(q => p2.has(q.program)).length;
+
+    const program = el('q-filter-program')?.value || '';
+    const diff    = el('q-filter-diff')?.value || '';
+    const type    = el('q-filter-type')?.value || '';
+    const allowedPrograms = new Set(this._SUBJECT_PROGRAMS[this._questionSubject] || this._SUBJECT_PROGRAMS[1]);
+
+    const qs = all.filter(q => {
+      if (!allowedPrograms.has(q.program)) return false;
+      if (program && q.program !== program) return false;
+      if (diff && q.difficulty !== diff) return false;
+      if (type && q.type !== type) return false;
+      return true;
+    });
+
+    el('questions-count').textContent = `إجمالي: ${qs.length} سؤال`;
+    const tbody = el('questions-tbody');
+    if (!tbody) return;
+    if (!qs.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-muted text-center" style="padding:2rem">لا توجد أسئلة تطابق الفلتر</td></tr>';
+      return;
+    }
+    tbody.innerHTML = qs.map((q) => `
+      <tr>
+        <td>${q.id}</td>
+        <td><span class="badge ${PROGRAM_CLASSES[q.program]}">${PROGRAM_LABELS[q.program]}</span></td>
+        <td><span class="badge ${q.difficulty === 'easy' ? 'badge-success' : q.difficulty === 'hard' ? 'badge-danger' : 'badge-warning'}">${DIFFICULTY_LABELS[q.difficulty]}</span></td>
+        <td><span class="badge badge-gray">${TYPE_LABELS[q.type]}</span></td>
+        <td>${q.question_text.substring(0, 100)}${q.question_text.length > 100 ? '...' : ''}</td>
+        <td><span class="badge ${q.is_active ? 'badge-success' : 'badge-danger'}">${q.is_active ? 'نشط' : 'معطّل'}</span></td>
+        <td>
+          <button class="btn btn-danger btn-sm" onclick="Admin.deleteQuestion(${q.id})">حذف</button>
+        </td>
+      </tr>
+    `).join('');
   },
 
   async deleteQuestion(id) {
@@ -1625,6 +2352,318 @@ const Admin = {
       await API.del(`/admin/questions/${id}`);
       toast('تم حذف السؤال من البنك', 'success');
       this.loadQuestions();
+    } catch (e) { toast(e.message, 'danger'); }
+  },
+
+  // ── Import questions from JSON ─────────────────────────
+  downloadQuestionTemplate() {
+    const sample = [
+      {
+        program: 'os_intro',
+        difficulty: 'easy',
+        type: 'mcq',
+        question_text: 'ما المقصود بنظام التشغيل؟',
+        options: [
+          { id: 'a', text: 'برنامج يدير موارد الحاسوب ويسمح للتطبيقات بالعمل' },
+          { id: 'b', text: 'برنامج لتحرير الصور فقط' },
+          { id: 'c', text: 'قطعة عتاد داخل المعالج' },
+          { id: 'd', text: 'لغة برمجة' },
+        ],
+        correct_answer: 'a',
+        explanation: 'نظام التشغيل وسيط بين المستخدم والعتاد ويدير الموارد.',
+        points: 1,
+      },
+      {
+        program: 'file_system',
+        difficulty: 'medium',
+        type: 'truefalse',
+        question_text: 'نظام الملفات هو المسؤول عن تنظيم تخزين البيانات على القرص.',
+        options: [
+          { id: 'true', text: 'صحيح' },
+          { id: 'false', text: 'خطأ' },
+        ],
+        correct_answer: 'true',
+        explanation: 'ينظم نظام الملفات الملفات والمجلدات ويحدد كيفية الوصول إليها.',
+        points: 1,
+      },
+      {
+        program: 'word',
+        difficulty: 'medium',
+        type: 'multi',
+        question_text: 'أي من التالي يُعد من مكونات شريط الشاشة في Word؟',
+        options: [
+          { id: 'a', text: 'شريط العنوان' },
+          { id: 'b', text: 'شريط القوائم' },
+          { id: 'c', text: 'لوحة المفاتيح' },
+          { id: 'd', text: 'شريط الحالة' },
+        ],
+        correct_answer: ['a', 'b', 'd'],
+        explanation: 'لوحة المفاتيح جهاز إدخال وليست مكوّناً من شريط الشاشة.',
+        points: 1,
+      },
+      {
+        program: 'excel',
+        difficulty: 'easy',
+        type: 'short',
+        question_text: 'ما اسم الدالة المستخدمة لجمع مجموعة من الخلايا في Excel؟',
+        correct_answer: ['SUM', 'sum'],
+        explanation: 'الدالة SUM تجمع نطاقاً من الخلايا.',
+        points: 1,
+      },
+      {
+        program: 'powerpoint',
+        difficulty: 'medium',
+        type: 'order',
+        question_text: 'رتب خطوات إدراج صورة في شريحة PowerPoint.',
+        options: [
+          { id: '1', text: 'فتح تبويب إدراج (Insert)' },
+          { id: '2', text: 'اختيار Picture' },
+          { id: '3', text: 'تحديد الصورة من الجهاز' },
+          { id: '4', text: 'الضغط على إدراج' },
+        ],
+        correct_answer: ['1', '2', '3', '4'],
+        explanation: 'هذا هو الترتيب الصحيح لإدراج صورة من الجهاز.',
+        points: 1,
+      },
+      {
+        program: 'os_intro',
+        difficulty: 'medium',
+        type: 'match',
+        question_text: 'طابق كل مفهوم مع تعريفه.',
+        options: {
+          items: [
+            { id: '1', text: 'العملية (Process)' },
+            { id: '2', text: 'الخيط (Thread)' },
+          ],
+          matches: [
+            { id: 'a', text: 'برنامج قيد التنفيذ' },
+            { id: 'b', text: 'أصغر وحدة تنفيذ داخل العملية' },
+          ],
+        },
+        correct_answer: { '1': 'a', '2': 'b' },
+        explanation: 'العملية برنامج قيد التنفيذ، والخيط وحدة تنفيذ داخلها.',
+        points: 1,
+      },
+      {
+        program: 'word',
+        difficulty: 'hard',
+        type: 'scenario',
+        question_text: 'طالب يريد أن يظهر رأس الصفحة في كل الصفحات. ما الإجراء الأنسب؟',
+        options: [
+          { id: 'a', text: 'كتابة النص في الصفحة الأولى فقط' },
+          { id: 'b', text: 'استخدام Header من تبويب Insert' },
+          { id: 'c', text: 'إضافة مربع نص في الصفحة الأخيرة' },
+        ],
+        correct_answer: 'b',
+        explanation: 'رأس الصفحة (Header) يتكرر تلقائياً في جميع الصفحات.',
+        points: 1,
+      },
+    ];
+
+    const blob = new Blob([JSON.stringify(sample, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'quizsys-questions-sample.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  readImportFile(input) {
+    const file = input?.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast('حجم الملف كبير جداً (الحد 2MB)', 'warning');
+      input.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      el('import-json-text').value = String(reader.result || '');
+      toast('تم تحميل الملف، راجع المحتوى ثم اضغط استيراد', 'success');
+    };
+    reader.onerror = () => toast('تعذر قراءة الملف', 'danger');
+    reader.readAsText(file, 'utf-8');
+  },
+
+  async importQuestions() {
+    const text = (el('import-json-text')?.value || '').trim();
+    const resultEl = el('import-json-result');
+    const btn = el('btn-import-questions');
+
+    const showResult = (html, type = 'success') => {
+      if (!resultEl) return;
+      resultEl.className = 'alert alert-' + type;
+      resultEl.innerHTML = html;
+      resultEl.classList.remove('hidden');
+    };
+
+    if (!text) {
+      showResult('يرجى لصق محتوى JSON أو اختيار ملف أولاً.', 'warning');
+      return;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (e) {
+      showResult('صيغة JSON غير صحيحة: ' + escapeHtml(e.message), 'danger');
+      return;
+    }
+
+    const questions = Array.isArray(parsed) ? parsed : parsed?.questions;
+    if (!Array.isArray(questions) || !questions.length) {
+      showResult('يجب أن يحتوي الملف على مصفوفة أسئلة أو الحقل questions.', 'danger');
+      return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الاستيراد...'; }
+    resultEl?.classList.add('hidden');
+
+    try {
+      const res = await API.post('/admin/questions/import', { questions });
+      const errors = Array.isArray(res.errors) ? res.errors : [];
+      const errorsHTML = errors.length
+        ? `<div style="margin-top:.5rem"><strong>تفاصيل المتخطى:</strong><ul class="import-errors">${errors.map(e => `<li>السؤال ${e.index}: ${escapeHtml(e.error)}</li>`).join('')}</ul></div>`
+        : '';
+      showResult(
+        `<strong>${escapeHtml(res.message || 'اكتمل الاستيراد')}</strong>`
+        + `<div style="margin-top:.35rem">تم استيراد: <strong>${res.imported}</strong> — تم تخطي: <strong>${res.skipped}</strong> — الإجمالي: ${res.total}</div>`
+        + errorsHTML,
+        res.skipped ? 'warning' : 'success'
+      );
+      if (res.imported > 0) {
+        toast(`تم استيراد ${res.imported} سؤالاً بنجاح`, 'success');
+        this.loadQuestions();
+      }
+    } catch (e) {
+      showResult(escapeHtml(e.message), 'danger');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '📥 استيراد الأسئلة'; }
+    }
+  },
+
+  // ── Open practice portal (admin) ───────────────────────
+  async loadPractice() {
+    await Promise.all([this.loadPracticeSettings(), this.loadPracticeAttempts()]);
+  },
+
+  async loadPracticeSettings() {
+    try {
+      const data = await API.get('/admin/practice/settings');
+      this._practiceSettings = data;
+      (data.subjects || []).forEach(s => {
+        const enabled = el(`practice-enabled-${s.exam_id}`);
+        const limit = el(`practice-limit-${s.exam_id}`);
+        const count = el(`practice-qcount-${s.exam_id}`);
+        if (enabled) enabled.checked = s.enabled;
+        if (limit) limit.value = s.limit || 0;
+        if (count) count.textContent = s.question_count;
+      });
+    } catch (e) { toast(e.message, 'danger'); }
+  },
+
+  async savePracticeSettings() {
+    const enabled = {};
+    const limit = {};
+    [1, 2].forEach(id => {
+      enabled[id] = Boolean(el(`practice-enabled-${id}`)?.checked);
+      limit[id] = parseInt(el(`practice-limit-${id}`)?.value || '0', 10) || 0;
+    });
+    try {
+      const res = await API.patch('/admin/practice/settings', { enabled, limit });
+      toast(res.message || 'تم حفظ الإعدادات', 'success');
+      this.loadPracticeSettings();
+    } catch (e) { toast(e.message, 'danger'); }
+  },
+
+  setPracticeSubject(subjectId) {
+    this._practiceSubject = Number(subjectId) || 1;
+    this._setSubjectTab('practice-subject-tabs', this._practiceSubject);
+    this.renderPracticeAttempts();
+  },
+
+  async loadPracticeAttempts() {
+    try {
+      this._practiceAttemptsCache = await API.get('/admin/practice/attempts');
+      this.renderPracticeAttempts();
+    } catch (e) { toast(e.message, 'danger'); }
+  },
+
+  renderPracticeAttempts() {
+    const all = this._practiceAttemptsCache || [];
+    const c1 = all.filter(a => Number(a.exam_id || 1) === 1).length;
+    const c2 = all.filter(a => Number(a.exam_id || 1) === 2).length;
+    if (el('practice-count-1')) el('practice-count-1').textContent = c1;
+    if (el('practice-count-2')) el('practice-count-2').textContent = c2;
+
+    const tbody = el('practice-attempts-tbody');
+    if (!tbody) return;
+    const attempts = all.filter(a => Number(a.exam_id || 1) === this._practiceSubject);
+
+    if (!attempts.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="text-muted text-center" style="padding:2rem">لا توجد محاولات تدريب في هذا القسم بعد</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = attempts.map((a, i) => {
+      let qCount = 0;
+      try { qCount = (JSON.parse(a.questions_snapshot || '[]')).length; } catch {}
+      const submitted = a.status === 'submitted';
+      const examLabel = EXAM_SHORT_LABELS[a.exam_id] || a.exam_title || '—';
+      return `
+        <tr>
+          <td>${i + 1}</td>
+          <td><strong>${escapeHtml(a.full_name)}</strong></td>
+          <td><span class="badge ${a.exam_id === 2 ? 'badge-primary' : 'badge-gray'}">${escapeHtml(examLabel)}</span></td>
+          <td>${qCount}</td>
+          <td>${submitted ? `<strong>${a.score} / ${a.total_possible}</strong>` : '—'}</td>
+          <td>${submitted ? '<span class="badge badge-success">مكتمل</span>' : '<span class="badge badge-warning">قيد التدريب</span>'}</td>
+          <td>${formatDate(a.started_at)}</td>
+          <td>${formatDate(a.submitted_at)}</td>
+          <td>
+            <button class="btn btn-outline btn-sm" onclick="Admin.viewPracticeAttempt(${a.id})">عرض</button>
+            <button class="btn btn-danger btn-sm" onclick="Admin.deletePracticeAttempt(${a.id})">حذف</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  },
+
+  async viewPracticeAttempt(id) {
+    try {
+      const data = await API.get(`/admin/practice/attempts/${id}`);
+      const body = el('attempt-detail-body');
+      let qCount = 0;
+      try { qCount = (JSON.parse(data.questions_snapshot || '[]')).length; } catch {}
+      body.innerHTML = `
+        <div class="result-stats" style="margin-bottom:1rem">
+          <div class="stat-box"><div class="stat-num">${data.status === 'submitted' ? data.score : '—'}</div><div class="stat-label">العلامة</div></div>
+          <div class="stat-box"><div class="stat-num">${data.total_possible}</div><div class="stat-label">من</div></div>
+          <div class="stat-box"><div class="stat-num">${qCount}</div><div class="stat-label">عدد الأسئلة</div></div>
+          <div class="stat-box"><div class="stat-num">${data.status === 'submitted' ? 'مكتمل' : 'جارٍ'}</div><div class="stat-label">الحالة</div></div>
+        </div>
+        <p><strong>الطالب:</strong> ${escapeHtml(data.full_name)}</p>
+        <p><strong>القسم:</strong> ${escapeHtml(data.exam_title || EXAM_SHORT_LABELS[data.exam_id] || '')}</p>
+        <p><strong>بدأ في:</strong> ${formatDate(data.started_at)}</p>
+        <p><strong>سُلِّم في:</strong> ${formatDate(data.submitted_at)}</p>
+        <hr style="margin:1rem 0;border-color:var(--gray-100)">
+        <h4 style="margin-bottom:.75rem">📖 مراجعة الأسئلة والإجابات</h4>
+        <div id="practice-detail-review"></div>
+      `;
+      renderReviewInto(el('practice-detail-review'), data.questions || []);
+      openModal('modal-attempt-detail');
+    } catch (e) { toast(e.message, 'danger'); }
+  },
+
+  async deletePracticeAttempt(id) {
+    if (!confirm('هل تريد حذف محاولة التدريب هذه نهائياً؟')) return;
+    try {
+      await API.del(`/admin/practice/attempts/${id}`);
+      toast('تم حذف محاولة التدريب', 'success');
+      this.loadPracticeAttempts();
     } catch (e) { toast(e.message, 'danger'); }
   },
 
@@ -1693,8 +2732,9 @@ const Admin = {
 };
 
 // Expose to global scope
-window.App   = App;
-window.Admin = Admin;
+window.App      = App;
+window.Admin    = Admin;
+window.Practice = Practice;
 
 // ── Bootstrap ──────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => App.init());

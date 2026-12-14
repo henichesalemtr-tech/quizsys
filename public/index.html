@@ -49,6 +49,11 @@
             <span class="metric-label">مهلة المراقبة</span>
           </div>
         </div>
+
+        <div class="landing-cta">
+          <a href="/test" class="btn btn-on-primary btn-lg">🎯 ابدأ التدريب الحر الآن</a>
+          <span>بدون تسجيل أو رابط — مع التصحيح النموذجي</span>
+        </div>
       </section>
 
       <div class="landing-grid">
@@ -138,7 +143,7 @@
       <div class="login-logo">
         <div class="logo-icon">🎓</div>
         <h1>إنشاء حساب طالب</h1>
-        <p>مهارات استخدام حزمة Microsoft Office</p>
+        <p id="inv-reg-exam-title">مهارات استخدام حزمة Microsoft Office</p>
       </div>
       <div class="login-card">
         <h2>أكمل بياناتك للبدء</h2>
@@ -173,6 +178,7 @@
         <div class="logo-icon">🔑</div>
         <h1>مرحباً بعودتك</h1>
         <p id="inv-login-fullname" style="font-size:1rem;font-weight:600"></p>
+        <p id="inv-login-exam-title" style="font-size:.9rem;opacity:.85"></p>
       </div>
       <div class="login-card">
         <h2>تسجيل الدخول</h2>
@@ -356,7 +362,7 @@
 
     <div class="result-content">
       <div class="result-hero" id="result-hero">
-        <h2 id="result-status-msg">✅ انتهى الاختبار بنجاح</h2>
+        <h2 id="result-status-msg">✅ انتهى الاختبار</h2>
         <div class="result-score-circle" id="result-circle">
           <div class="score-num" id="result-score-num">—</div>
           <div class="score-denom">/ 20</div>
@@ -402,6 +408,196 @@
   </div>
 
   <!-- ═══════════════════════════════════════════
+       PAGE: OPEN PRACTICE PORTAL (/test)
+  ════════════════════════════════════════════ -->
+  <div id="page-practice" class="page">
+    <nav class="navbar">
+      <div class="navbar-brand">
+        <div class="brand-icon">🎯</div>
+        <span>بوابة التدريب الحر</span>
+      </div>
+      <div class="navbar-user">
+        <a href="/" class="btn btn-ghost btn-sm">🏠 الرئيسية</a>
+      </div>
+    </nav>
+
+    <div class="practice-wrapper">
+
+      <!-- Setup -->
+      <section id="practice-setup">
+        <div class="practice-hero">
+          <span class="landing-badge">🎯 تدريب مفتوح — بدون تسجيل</span>
+          <h1>اختبر نفسك وتعلّم من التصحيح النموذجي</h1>
+          <p>
+            أدخل اسمك، اختر القسم، وأجب عن الأسئلة المتاحة. في نهاية التدريب ستظهر لك
+            علامتك، الإجابات النموذجية، والتفسير لكل سؤال، مع إمكانية تحميل الأسئلة بصيغة PDF.
+          </p>
+        </div>
+
+        <div class="card practice-form-card">
+          <h2>ابدأ الآن</h2>
+          <div id="practice-info-note" class="alert alert-warning hidden"></div>
+          <form id="practice-start-form">
+            <div class="form-group">
+              <label class="form-label" for="practice-fullname">الاسم الكامل</label>
+              <input type="text" id="practice-fullname" class="form-control"
+                     placeholder="اكتب اسمك الكامل هنا" maxlength="80" required minlength="2"
+                     autocomplete="name">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">اختر القسم</label>
+              <div id="practice-subjects" class="practice-subjects">
+                <div class="loading"><div class="spinner"></div> جارٍ تحميل الأقسام...</div>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-practice-start">
+              🚀 ابدأ التدريب
+            </button>
+            <p class="text-muted text-center mt-2" style="font-size:.82rem">
+              لا حاجة لكلمة مرور. تُسجَّل محاولات التدريب بشكل منفصل عن الاختبارات الرسمية لدى الأستاذ.
+            </p>
+          </form>
+        </div>
+      </section>
+
+      <!-- Practice exam -->
+      <section id="practice-exam-view" style="display:none">
+        <div class="practice-exam-bar">
+          <div>
+            <strong id="pr-exam-user"></strong>
+            <span class="text-muted"> — </span>
+            <span id="pr-exam-title" class="text-muted"></span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="Practice.restart()">
+            ⇦ خروج من التدريب
+          </button>
+        </div>
+
+        <div class="progress-bar-wrap" style="margin-bottom:1rem">
+          <div class="progress-bar" id="pr-progress-bar" style="width:0%"></div>
+        </div>
+
+        <div class="exam-layout">
+          <div>
+            <div class="question-card">
+              <div class="question-header">
+                <span class="question-number" id="pr-q-number">السؤال 1 / 1</span>
+                <div class="question-meta">
+                  <span class="badge" id="pr-q-program"></span>
+                </div>
+              </div>
+              <div class="question-body">
+                <div class="question-text" id="pr-q-text"></div>
+                <div id="pr-q-options"></div>
+              </div>
+              <div class="question-footer">
+                <button type="button" class="btn btn-ghost" id="pr-btn-prev">
+                  &#x276F; السابق
+                </button>
+                <button type="button" class="btn btn-primary btn-lg" id="pr-btn-submit"
+                        style="display:none" onclick="Practice.confirmSubmit()">
+                  ✅ تسليم التدريب
+                </button>
+                <button type="button" class="btn btn-primary" id="pr-btn-next">
+                  التالي &#x276E;
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="exam-sidebar">
+            <div class="sidebar-card">
+              <h4>📊 التقدم</h4>
+              <div style="font-size:.9rem;color:var(--gray-600);margin-bottom:.6rem">
+                <span id="pr-answered-count">0</span> / <span id="pr-total-count">0</span> سؤال تمت إجابته
+              </div>
+              <div class="progress-bar-wrap">
+                <div class="progress-bar" id="pr-sidebar-progress" style="width:0%"></div>
+              </div>
+            </div>
+
+            <div class="sidebar-card">
+              <h4>🗂️ الأسئلة</h4>
+              <div class="q-grid" id="pr-q-grid"></div>
+              <div style="margin-top:.75rem;font-size:.8rem;color:var(--gray-500);display:flex;gap:.5rem;flex-wrap:wrap">
+                <span>■ <span style="color:var(--primary)">الحالي</span></span>
+                <span>■ <span style="color:var(--success)">مجاب</span></span>
+                <span>■ <span style="color:var(--gray-400)">لم يُجب</span></span>
+              </div>
+            </div>
+
+            <div class="sidebar-card">
+              <button type="button" class="btn btn-success btn-block" onclick="Practice.confirmSubmit()">
+                ✅ تسليم التدريب
+              </button>
+              <p class="text-muted text-center mt-2" style="font-size:.8rem">
+                ستظهر الإجابات النموذجية والتفسيرات بعد التسليم
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Practice result -->
+      <section id="practice-result-view" style="display:none">
+        <div class="result-hero">
+          <h2>✅ انتهى التدريب</h2>
+          <div class="result-score-circle" id="pr-result-circle">
+            <div class="score-num" id="pr-result-score">—</div>
+            <div class="score-denom" id="pr-result-total">/ —</div>
+          </div>
+          <p class="mt-1"><strong id="pr-result-name"></strong> — <span id="pr-result-subject"></span></p>
+          <p class="text-muted" style="font-size:.85rem">📅 <span id="pr-result-date"></span></p>
+          <div class="result-stats">
+            <div class="stat-box correct">
+              <div class="stat-num" id="pr-result-correct">—</div>
+              <div class="stat-label">إجابات صحيحة</div>
+            </div>
+            <div class="stat-box wrong">
+              <div class="stat-num" id="pr-result-wrong">—</div>
+              <div class="stat-label">إجابات خاطئة</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-num" id="pr-result-count">—</div>
+              <div class="stat-label">إجمالي الأسئلة</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-num" id="pr-result-grade">—</div>
+              <div class="stat-label">التقدير</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card practice-result-actions">
+          <div class="practice-actions-row">
+            <label class="practice-check">
+              <input type="checkbox" id="pr-pdf-include-answers" checked>
+              <span>تضمين الإجابات النموذجية والتفسيرات في ملف PDF</span>
+            </label>
+            <div class="d-flex gap-2" style="flex-wrap:wrap">
+              <button type="button" class="btn btn-primary" id="pr-btn-result-print">
+                📄 تحميل الأسئلة على شكل PDF
+              </button>
+              <button type="button" class="btn btn-outline" id="pr-btn-restart">
+                🔄 تدريب جديد
+              </button>
+              <a href="/" class="btn btn-ghost">🏠 الرئيسية</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="practice-review-wrap">
+          <h3 style="margin-bottom:1rem">📖 التصحيح النموذجي ومراجعة الأسئلة</h3>
+          <div id="pr-result-review"></div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════
        PAGE: ADMIN DASHBOARD
   ════════════════════════════════════════════ -->
   <div id="page-admin" class="page">
@@ -431,6 +627,9 @@
           </li>
           <li class="admin-nav-item" data-panel="questions" onclick="Admin.switchPanel('questions')">
             🗂️ بنك الأسئلة
+          </li>
+          <li class="admin-nav-item" data-panel="practice" onclick="Admin.switchPanel('practice')">
+            🎯 بوابة التدريب
           </li>
           <li class="admin-nav-item" data-panel="violations" onclick="Admin.switchPanel('violations')">
             🚨 مراقبة المخالفات
@@ -501,6 +700,14 @@
                 <button class="btn btn-outline btn-sm" onclick="Admin.loadInvites()">🔄 تحديث</button>
               </div>
             </div>
+            <div class="subject-tabs" id="invites-subject-tabs">
+              <button type="button" class="subject-tab active" data-subject="1" onclick="Admin.setInviteSubject(1)">
+                💻 المكتبيات <span class="subject-tab-count" id="invites-count-1">0</span>
+              </button>
+              <button type="button" class="subject-tab" data-subject="2" onclick="Admin.setInviteSubject(2)">
+                🖥️ نظام التشغيل <span class="subject-tab-count" id="invites-count-2">0</span>
+              </button>
+            </div>
             <div class="table-wrap">
               <table>
                 <thead>
@@ -508,6 +715,7 @@
                     <th style="width:36px"><input type="checkbox" id="select-all-invites" onchange="Admin.toggleAllInvites(this.checked)"></th>
                     <th>#</th>
                     <th>اسم المستخدم</th>
+                    <th>القسم / الاختبار</th>
                     <th>الرابط</th>
                     <th>الحالة</th>
                     <th>الطالب المسجّل</th>
@@ -515,7 +723,7 @@
                   </tr>
                 </thead>
                 <tbody id="invites-tbody">
-                  <tr><td colspan="7"><div class="loading"><div class="spinner"></div> جارٍ التحميل...</div></td></tr>
+                  <tr><td colspan="8"><div class="loading"><div class="spinner"></div> جارٍ التحميل...</div></td></tr>
                 </tbody>
               </table>
             </div>
@@ -530,6 +738,14 @@
               <button class="btn btn-outline btn-sm" onclick="Admin.loadAttempts()">🔄 تحديث</button>
               <a href="/api/admin/export" class="btn btn-primary btn-sm" onclick="return Admin.exportCSV()">📥 تصدير CSV</a>
             </div>
+          </div>
+          <div class="subject-tabs" id="attempts-subject-tabs">
+            <button type="button" class="subject-tab active" data-subject="1" onclick="Admin.setAttemptSubject(1)">
+              💻 المكتبيات <span class="subject-tab-count" id="attempts-count-1">0</span>
+            </button>
+            <button type="button" class="subject-tab" data-subject="2" onclick="Admin.setAttemptSubject(2)">
+              🖥️ نظام التشغيل <span class="subject-tab-count" id="attempts-count-2">0</span>
+            </button>
           </div>
           <div class="card">
             <div class="table-wrap">
@@ -560,12 +776,48 @@
             <h2>🗂️ بنك الأسئلة</h2>
           </div>
 
+          <details class="card import-card">
+            <summary>📥 استيراد أسئلة عبر ملف JSON</summary>
+            <div class="import-body">
+              <p class="text-muted" style="font-size:.88rem">
+                يمكنك لصق مصفوفة JSON أو اختيار ملف <code>.json</code>. الحقول المطلوبة لكل سؤال:
+                <code>program</code>، <code>type</code>، <code>question_text</code>، <code>correct_answer</code>،
+                مع <code>options</code> حسب نوع السؤال. الحقول الاختيارية: <code>difficulty</code>،
+                <code>explanation</code>، <code>points</code>.
+              </p>
+              <div class="d-flex gap-2" style="flex-wrap:wrap;align-items:center;margin-bottom:.75rem">
+                <input type="file" id="import-json-file" class="form-control" accept=".json,application/json"
+                       style="max-width:340px" onchange="Admin.readImportFile(this)">
+                <button type="button" class="btn btn-outline btn-sm" onclick="Admin.downloadQuestionTemplate()">
+                  ⬇️ تحميل نموذج JSON
+                </button>
+              </div>
+              <textarea class="form-control" id="import-json-text" rows="9" dir="ltr"
+                        placeholder='[{"program":"os_intro","difficulty":"easy","type":"mcq","question_text":"...","options":[{"id":"a","text":"..."}],"correct_answer":"a","explanation":"...","points":1}]'></textarea>
+              <div id="import-json-result" class="alert alert-success hidden" style="margin-top:.75rem"></div>
+              <div style="margin-top:.9rem">
+                <button type="button" class="btn btn-primary" id="btn-import-questions" onclick="Admin.importQuestions()">
+                  📥 استيراد الأسئلة
+                </button>
+              </div>
+            </div>
+          </details>
+
+          <div class="subject-tabs" id="questions-subject-tabs">
+            <button type="button" class="subject-tab active" data-subject="1" onclick="Admin.setQuestionSubject(1)">
+              💻 المكتبيات <span class="subject-tab-count" id="questions-count-1">0</span>
+            </button>
+            <button type="button" class="subject-tab" data-subject="2" onclick="Admin.setQuestionSubject(2)">
+              🖥️ نظام التشغيل <span class="subject-tab-count" id="questions-count-2">0</span>
+            </button>
+          </div>
+
           <!-- Filters -->
           <div class="card mb-3" style="margin-bottom:1rem">
             <div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end">
               <div class="form-group" style="margin:0;flex:1;min-width:140px">
-                <label class="form-label">البرنامج</label>
-                <select class="form-control" id="q-filter-program" onchange="Admin.loadQuestions()">
+                <label class="form-label">البرنامج / الوحدة</label>
+                <select class="form-control" id="q-filter-program" onchange="Admin.renderQuestions()">
                   <option value="">الكل</option>
                   <option value="word">Microsoft Word</option>
                   <option value="powerpoint">Microsoft PowerPoint</option>
@@ -574,7 +826,7 @@
               </div>
               <div class="form-group" style="margin:0;flex:1;min-width:140px">
                 <label class="form-label">مستوى الصعوبة</label>
-                <select class="form-control" id="q-filter-diff" onchange="Admin.loadQuestions()">
+                <select class="form-control" id="q-filter-diff" onchange="Admin.renderQuestions()">
                   <option value="">الكل</option>
                   <option value="easy">سهل</option>
                   <option value="medium">متوسط</option>
@@ -583,7 +835,7 @@
               </div>
               <div class="form-group" style="margin:0;flex:1;min-width:140px">
                 <label class="form-label">نوع السؤال</label>
-                <select class="form-control" id="q-filter-type" onchange="Admin.loadQuestions()">
+                <select class="form-control" id="q-filter-type" onchange="Admin.renderQuestions()">
                   <option value="">الكل</option>
                   <option value="mcq">اختيار من متعدد</option>
                   <option value="multi">اختيار متعدد</option>
@@ -614,6 +866,87 @@
                 </thead>
                 <tbody id="questions-tbody">
                   <tr><td colspan="7"><div class="loading"><div class="spinner"></div> جارٍ التحميل...</div></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Practice Portal Panel -->
+        <div class="admin-panel" id="panel-practice">
+          <div class="card-header" style="margin-bottom:1.25rem;border-bottom:none;padding-bottom:0">
+            <h2>🎯 بوابة التدريب الحر</h2>
+            <div class="d-flex gap-2" style="flex-wrap:wrap">
+              <a href="/test" target="_blank" rel="noopener" class="btn btn-outline btn-sm">🔗 فتح البوابة</a>
+              <button class="btn btn-outline btn-sm" onclick="Admin.loadPractice()">🔄 تحديث</button>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:1rem">
+            <div class="card-header"><h3>⚙️ إعدادات بوابة التدريب</h3></div>
+            <p class="text-muted" style="font-size:.88rem;margin-bottom:1rem">
+              محاولات التدريب منفصلة تماماً عن سجل الاختبارات الرسمية. عند تفعيل القسم تظهر جميع أسئلته النشطة
+              للطلبة بدون رابط دعوة أو كلمة مرور. يمكنك تحديد حد أقصى لعدد الأسئلة (0 = جميع الأسئلة).
+            </p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>القسم</th>
+                    <th>مفعّل</th>
+                    <th>الأسئلة النشطة</th>
+                    <th>حد الأسئلة (0 = الكل)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>💻 المكتبيات — Microsoft Office</td>
+                    <td><input type="checkbox" id="practice-enabled-1" style="width:18px;height:18px"></td>
+                    <td><span id="practice-qcount-1">0</span></td>
+                    <td><input type="number" id="practice-limit-1" class="form-control" min="0" max="500" value="0" style="max-width:130px"></td>
+                  </tr>
+                  <tr>
+                    <td>🖥️ أنظمة التشغيل ونظام الملفات</td>
+                    <td><input type="checkbox" id="practice-enabled-2" style="width:18px;height:18px"></td>
+                    <td><span id="practice-qcount-2">0</span></td>
+                    <td><input type="number" id="practice-limit-2" class="form-control" min="0" max="500" value="0" style="max-width:130px"></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <button class="btn btn-primary mt-3" onclick="Admin.savePracticeSettings()">💾 حفظ إعدادات التدريب</button>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>📋 سجل محاولات التدريب</h3>
+              <button class="btn btn-outline btn-sm" onclick="Admin.loadPracticeAttempts()">🔄 تحديث</button>
+            </div>
+            <div class="subject-tabs" id="practice-subject-tabs">
+              <button type="button" class="subject-tab active" data-subject="1" onclick="Admin.setPracticeSubject(1)">
+                💻 المكتبيات <span class="subject-tab-count" id="practice-count-1">0</span>
+              </button>
+              <button type="button" class="subject-tab" data-subject="2" onclick="Admin.setPracticeSubject(2)">
+                🖥️ نظام التشغيل <span class="subject-tab-count" id="practice-count-2">0</span>
+              </button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>الطالب</th>
+                    <th>القسم</th>
+                    <th>الأسئلة</th>
+                    <th>العلامة</th>
+                    <th>الحالة</th>
+                    <th>بدأ</th>
+                    <th>سلّم</th>
+                    <th>إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="practice-attempts-tbody">
+                  <tr><td colspan="9"><div class="loading"><div class="spinner"></div> جارٍ التحميل...</div></td></tr>
                 </tbody>
               </table>
             </div>
@@ -742,6 +1075,19 @@
   </div>
 </div>
 
+<!-- Confirm Practice Submit -->
+<div class="modal-overlay" id="modal-practice-submit">
+  <div class="modal">
+    <h3>✅ تأكيد تسليم التدريب</h3>
+    <p>هل أنت متأكد من تسليم التدريب وعرض التصحيح النموذجي؟</p>
+    <p id="pr-submit-warning" class="alert alert-warning mt-2" style="display:none"></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-practice-submit')">إلغاء</button>
+      <button class="btn btn-success" onclick="Practice.submit()">تسليم وعرض النتيجة</button>
+    </div>
+  </div>
+</div>
+
 <!-- Confirm Retry -->
 <div class="modal-overlay" id="modal-retry">
   <div class="modal">
@@ -786,6 +1132,13 @@
     <h3>🔗 توليد رابط تسجيل طالب</h3>
     <div id="generate-invite-error" class="alert alert-danger hidden"></div>
     <div class="form-group">
+      <label class="form-label" for="invite-exam-id">القسم / الاختبار</label>
+      <select class="form-control" id="invite-exam-id">
+        <option value="1">مهارات Microsoft Office</option>
+        <option value="2">أنظمة التشغيل ونظام الملفات</option>
+      </select>
+    </div>
+    <div class="form-group">
       <label class="form-label" for="invite-custom-username">اسم المستخدم في الرابط (اختياري)</label>
       <input type="text" class="form-control" dir="ltr" id="invite-custom-username" placeholder="مثال: xyzstudent01 (اتركه فارغاً للتوليد التلقائي)">
       <div class="form-hint">سيكون الرابط على الشكل: <code dir="ltr" id="invite-preview-url"></code></div>
@@ -809,6 +1162,13 @@
   <div class="modal">
     <h3>🔗 توليد روابط متعددة للطلبة</h3>
     <div id="bulk-invite-error" class="alert alert-danger hidden"></div>
+    <div class="form-group">
+      <label class="form-label" for="bulk-invite-exam-id">القسم / الاختبار</label>
+      <select class="form-control" id="bulk-invite-exam-id">
+        <option value="1">مهارات Microsoft Office</option>
+        <option value="2">أنظمة التشغيل ونظام الملفات</option>
+      </select>
+    </div>
     <div class="form-group">
       <label class="form-label" for="bulk-invite-count">عدد الروابط المطلوب</label>
       <input type="number" class="form-control" id="bulk-invite-count" value="20" min="1" max="100">

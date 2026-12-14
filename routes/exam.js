@@ -8,13 +8,17 @@ const db = require('../middleware/db');
 const { authenticate } = require('../middleware/auth');
 
 // ── Helper: select random questions (excluding previously seen IDs when possible) ──
-function selectQuestions(examId, excludeIds = []) {
-  // Distribution: Word=7, PowerPoint=6, Excel=7
-  const dist = [
-    { program: 'word',        count: 7 },
-    { program: 'powerpoint',  count: 6 },
-    { program: 'excel',       count: 7 },
-  ];
+function selectQuestions(examId = 1, excludeIds = []) {
+  const dist = examId === 2
+    ? [
+        { program: 'os_intro',    count: 10 },
+        { program: 'file_system', count: 10 },
+      ]
+    : [
+        { program: 'word',        count: 7 },
+        { program: 'powerpoint',  count: 6 },
+        { program: 'excel',       count: 7 },
+      ];
 
   const excludeSet = new Set(excludeIds);
   let selected = [];
@@ -51,10 +55,16 @@ function selectQuestions(examId, excludeIds = []) {
   return selected;
 }
 
+function getUserExamId(reqUser) {
+  if (reqUser?.default_exam_id) return Number(reqUser.default_exam_id);
+  const row = db.prepare('SELECT default_exam_id FROM users WHERE id=?').get(reqUser.id);
+  return Number(row?.default_exam_id || 1);
+}
+
 function isRetryAllowedForUser(userId, exam) {
   const submitted = db.prepare(
-    "SELECT COUNT(*) as cnt FROM attempts WHERE user_id=? AND exam_id=1 AND status IN ('submitted','graded')"
-  ).get(userId);
+    "SELECT COUNT(*) as cnt FROM attempts WHERE user_id=? AND exam_id=? AND status IN ('submitted','graded')"
+  ).get(userId, exam.id);
   if (submitted.cnt >= 2) return false;
   const globalRetry = db.prepare("SELECT value FROM exam_settings WHERE key='allow_retry_global'").get();
   return exam.allow_retry === 1 || (globalRetry && globalRetry.value === '1');
@@ -112,11 +122,13 @@ function gradeAnswer(question, studentAnswer) {
 // GET /api/exam/public-info  — public landing page content
 // ════════════════════════════════════════════════════════
 router.get('/public-info', (req, res) => {
-  const exam = db.prepare('SELECT * FROM exams WHERE id=1 AND is_active=1').get();
+  const reqExamId = parseInt(req.query.exam_id || '1', 10) || 1;
+  const exam = db.prepare('SELECT * FROM exams WHERE id=? AND is_active=1').get(reqExamId);
   if (!exam) return res.status(404).json({ error: 'الاختبار غير متاح حالياً' });
   const maint = db.prepare("SELECT value FROM exam_settings WHERE key='maintenance_mode'").get();
 
   res.json({
+    id: exam.id,
     title: exam.title,
     instructions: exam.instructions,
     total_questions: exam.total_questions,
@@ -134,7 +146,8 @@ router.get('/public-info', (req, res) => {
 router.get('/check', authenticate, (req, res) => {
   if (req.user.role === 'admin') return res.json({ status: 'admin' });
 
-  const exam = db.prepare('SELECT * FROM exams WHERE id=1 AND is_active=1').get();
+  const examId = getUserExamId(req.user);
+  const exam = db.prepare('SELECT * FROM exams WHERE id=? AND is_active=1').get(examId);
   if (!exam) return res.json({ status: 'unavailable' });
 
   const maint = db.prepare("SELECT value FROM exam_settings WHERE key='maintenance_mode'").get();
@@ -142,28 +155,29 @@ router.get('/check', authenticate, (req, res) => {
 
   // Check in-progress
   const inProgress = db.prepare(
-    "SELECT id FROM attempts WHERE user_id=? AND exam_id=1 AND status='in_progress'"
-  ).get(req.user.id);
-  if (inProgress) return res.json({ status: 'in_progress', attempt_id: inProgress.id });
+    "SELECT id FROM attempts WHERE user_id=? AND exam_id=? AND status='in_progress'"
+  ).get(req.user.id, examId);
+  if (inProgress) return res.json({ status: 'in_progress', attempt_id: inProgress.id, exam_id: examId });
 
   // Check already submitted
   const submitted = db.prepare(
-    "SELECT COUNT(*) as cnt FROM attempts WHERE user_id=? AND exam_id=1 AND status IN ('submitted','graded')"
-  ).get(req.user.id);
+    "SELECT COUNT(*) as cnt FROM attempts WHERE user_id=? AND exam_id=? AND status IN ('submitted','graded')"
+  ).get(req.user.id, examId);
 
   if (submitted.cnt > 0) {
     const canRetry = isRetryAllowedForUser(req.user.id, exam);
-    return res.json({ status: 'submitted', attempt_count: submitted.cnt, can_retry: canRetry });
+    return res.json({ status: 'submitted', attempt_count: submitted.cnt, can_retry: canRetry, exam_id: examId });
   }
 
-  return res.json({ status: 'ready' });
+  return res.json({ status: 'ready', exam_id: examId });
 });
 
 // ════════════════════════════════════════════════════════
 // GET /api/exam/info
 // ════════════════════════════════════════════════════════
 router.get('/info', authenticate, (req, res) => {
-  const exam = db.prepare('SELECT * FROM exams WHERE id=1 AND is_active=1').get();
+  const examId = req.user.role === 'admin' ? 1 : getUserExamId(req.user);
+  const exam = db.prepare('SELECT * FROM exams WHERE id=? AND is_active=1').get(examId);
   if (!exam) return res.status(404).json({ error: 'الاختبار غير متاح حالياً' });
 
   // Check maintenance
@@ -193,13 +207,14 @@ router.post('/start', authenticate, (req, res) => {
   }
 
   const startTx = db.transaction(() => {
-    const exam = db.prepare('SELECT * FROM exams WHERE id=1 AND is_active=1').get();
+    const examId = getUserExamId(req.user);
+    const exam = db.prepare('SELECT * FROM exams WHERE id=? AND is_active=1').get(examId);
     if (!exam) return { status: 404, error: 'الاختبار غير متاح' };
 
     // Check existing in-progress attempt
     const existing = db.prepare(
-      "SELECT * FROM attempts WHERE user_id=? AND exam_id=1 AND status='in_progress'"
-    ).get(req.user.id);
+      "SELECT * FROM attempts WHERE user_id=? AND exam_id=? AND status='in_progress'"
+    ).get(req.user.id, examId);
 
     if (existing) {
       const questions = JSON.parse(existing.questions_snapshot);
@@ -208,20 +223,20 @@ router.post('/start', authenticate, (req, res) => {
         'SELECT DISTINCT question_id FROM violations WHERE attempt_id=? AND penalized=1 AND question_id IS NOT NULL'
       ).all(existing.id);
       const violated_questions = violatedRows.map(r => r.question_id);
-      return { status: 200, data: { attempt_id: existing.id, questions, answers, violated_questions, resumed: true } };
+      return { status: 200, data: { attempt_id: existing.id, exam_id: examId, questions, answers, violated_questions, resumed: true } };
     }
 
     const submitted = db.prepare(
-      "SELECT COUNT(*) as cnt FROM attempts WHERE user_id=? AND exam_id=1 AND status IN ('submitted','graded')"
-    ).get(req.user.id);
+      "SELECT COUNT(*) as cnt FROM attempts WHERE user_id=? AND exam_id=? AND status IN ('submitted','graded')"
+    ).get(req.user.id, examId);
 
     if (submitted.cnt > 0 && !isRetryAllowedForUser(req.user.id, exam)) {
       return { status: 403, error: 'لقد استنفدت المحاولات المتاحة للاختبار.' };
     }
 
     const prevAttempts = db.prepare(
-      "SELECT questions_snapshot FROM attempts WHERE user_id=? AND exam_id=1 AND status IN ('submitted','graded')"
-    ).all(req.user.id);
+      "SELECT questions_snapshot FROM attempts WHERE user_id=? AND exam_id=? AND status IN ('submitted','graded')"
+    ).all(req.user.id, examId);
     const excludeIds = [];
     for (const a of prevAttempts) {
       try {
@@ -229,7 +244,7 @@ router.post('/start', authenticate, (req, res) => {
       } catch {}
     }
 
-    const questions = selectQuestions(1, excludeIds);
+    const questions = selectQuestions(examId, excludeIds);
     const snapshot = questions.map(q => ({
       id: q.id,
       program: q.program,
@@ -244,10 +259,10 @@ router.post('/start', authenticate, (req, res) => {
     const attemptNum = submitted.cnt + 1;
     const result = db.prepare(
       `INSERT INTO attempts (user_id, exam_id, attempt_number, questions_snapshot, answers)
-       VALUES (?, 1, ?, ?, '{}')`
-    ).run(req.user.id, attemptNum, JSON.stringify(snapshot));
+       VALUES (?, ?, ?, ?, '{}')`
+    ).run(req.user.id, examId, attemptNum, JSON.stringify(snapshot));
 
-    return { status: 200, data: { attempt_id: result.lastInsertRowid, questions: snapshot, answers: {}, violated_questions: [], resumed: false } };
+    return { status: 200, data: { attempt_id: result.lastInsertRowid, exam_id: examId, questions: snapshot, answers: {}, violated_questions: [], resumed: false } };
   });
 
   const outcome = startTx();

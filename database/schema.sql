@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   full_name TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'student', -- 'admin' | 'student'
+  default_exam_id INTEGER NOT NULL DEFAULT 1,
   created_at TEXT DEFAULT (datetime('now')),
   is_active INTEGER DEFAULT 1
 );
@@ -77,11 +78,31 @@ CREATE TABLE IF NOT EXISTS exam_settings (
   updated_at TEXT DEFAULT (datetime('now'))
 );
 
+-- Open practice portal attempts (no account required)
+CREATE TABLE IF NOT EXISTS practice_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  full_name TEXT NOT NULL,
+  exam_id INTEGER NOT NULL DEFAULT 1 REFERENCES exams(id),
+  questions_snapshot TEXT NOT NULL,
+  answers TEXT DEFAULT '{}',
+  score REAL DEFAULT 0,
+  total_possible REAL DEFAULT 0,
+  status TEXT DEFAULT 'in_progress', -- 'in_progress' | 'submitted'
+  started_at TEXT DEFAULT (datetime('now')),
+  submitted_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_practice_exam_status ON practice_attempts(exam_id, status);
+
 -- Default settings
 INSERT OR IGNORE INTO exam_settings (key, value) VALUES
   ('allow_retry_global', '0'),
   ('answers_visible', '0'),
-  ('maintenance_mode', '0');
+  ('maintenance_mode', '0'),
+  ('practice_enabled_1', '1'),
+  ('practice_enabled_2', '1'),
+  ('practice_limit_1', '0'),
+  ('practice_limit_2', '0');
 
 -- Default admin account (password: admin123)
 INSERT OR IGNORE INTO users (username, password_hash, full_name, role) VALUES

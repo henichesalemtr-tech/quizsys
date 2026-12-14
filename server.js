@@ -20,6 +20,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 // ─── Routes ──────────────────────────────────────────────
 app.use('/api/auth',       require('./routes/auth'));
 app.use('/api/exam',       require('./routes/exam'));
+app.use('/api/practice',   require('./routes/practice'));
 app.use('/api/admin',      require('./routes/admin'));
 app.use('/api/violations', require('./routes/violations'));
 

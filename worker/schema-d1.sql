@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   full_name TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'student',
+  default_exam_id INTEGER NOT NULL DEFAULT 1,
   created_at TEXT DEFAULT (datetime('now')),
   is_active INTEGER DEFAULT 1
 );
@@ -77,11 +78,32 @@ CREATE TABLE IF NOT EXISTS exam_settings (
 CREATE TABLE IF NOT EXISTS student_invites (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT UNIQUE NOT NULL,
+  exam_id INTEGER NOT NULL DEFAULT 1 REFERENCES exams(id),
   created_by INTEGER REFERENCES users(id),
   claimed_at TEXT,
   created_at TEXT DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS practice_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  full_name TEXT NOT NULL,
+  exam_id INTEGER NOT NULL DEFAULT 1 REFERENCES exams(id),
+  questions_snapshot TEXT NOT NULL,
+  answers TEXT DEFAULT '{}',
+  score REAL DEFAULT 0,
+  total_possible REAL DEFAULT 0,
+  status TEXT DEFAULT 'in_progress',
+  started_at TEXT DEFAULT (datetime('now')),
+  submitted_at TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_attempts_user_exam_status ON attempts(user_id, exam_id, status);
 CREATE INDEX IF NOT EXISTS idx_violations_attempt_q_pen ON violations(attempt_id, question_id, penalized);
 CREATE INDEX IF NOT EXISTS idx_qbank_prog_diff_active ON question_bank(program, difficulty, is_active);
+CREATE INDEX IF NOT EXISTS idx_practice_exam_status ON practice_attempts(exam_id, status);
+
+INSERT OR IGNORE INTO exam_settings (key, value) VALUES
+  ('practice_enabled_1', '1'),
+  ('practice_enabled_2', '1'),
+  ('practice_limit_1', '0'),
+  ('practice_limit_2', '0');

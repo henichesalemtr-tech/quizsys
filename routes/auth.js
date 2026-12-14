@@ -29,15 +29,16 @@ router.post('/login', async (req, res) => {
     return res.status(401).json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
   }
 
+  const defaultExamId = Number(user.default_exam_id || 1);
   const token = jwt.sign(
-    { id: user.id, username: user.username, full_name: user.full_name, role: user.role },
+    { id: user.id, username: user.username, full_name: user.full_name, role: user.role, default_exam_id: defaultExamId },
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES }
   );
 
   res.json({
     token,
-    user: { id: user.id, username: user.username, full_name: user.full_name, role: user.role }
+    user: { id: user.id, username: user.username, full_name: user.full_name, role: user.role, default_exam_id: defaultExamId }
   });
 });
 
@@ -66,7 +67,7 @@ router.post('/register', authenticate, async (req, res) => {
 
 // GET /api/auth/me
 router.get('/me', authenticate, (req, res) => {
-  const user = db.prepare('SELECT id, username, full_name, role, created_at FROM users WHERE id = ?').get(req.user.id);
+  const user = db.prepare('SELECT id, username, full_name, role, default_exam_id, created_at FROM users WHERE id = ?').get(req.user.id);
   res.json(user);
 });
 
@@ -90,22 +91,27 @@ router.patch('/change-password', authenticate, (req, res) => {
 router.get('/invite/:username', (req, res) => {
   const username = req.params.username.trim();
   const existingUser = db.prepare(
-    "SELECT id, username, full_name, role, is_active FROM users WHERE username = ?"
+    "SELECT id, username, full_name, role, is_active, default_exam_id FROM users WHERE username = ?"
   ).get(username);
 
   if (existingUser) {
     if (existingUser.role !== 'student' || !existingUser.is_active) {
       return res.status(404).json({ exists: false, error: 'الرابط غير صالح أو غير متاح' });
     }
+    const ex = db.prepare('SELECT title FROM exams WHERE id = ?').get(existingUser.default_exam_id || 1);
     return res.json({
       exists: true,
       claimed: true,
       username: existingUser.username,
       full_name: existingUser.full_name,
+      exam_id: existingUser.default_exam_id || 1,
+      exam_title: ex?.title || '',
     });
   }
 
-  const invite = db.prepare('SELECT id, username FROM student_invites WHERE username = ?').get(username);
+  const invite = db.prepare(
+    'SELECT i.id, i.username, i.exam_id, e.title as exam_title FROM student_invites i LEFT JOIN exams e ON e.id = i.exam_id WHERE i.username = ?'
+  ).get(username);
   if (!invite) {
     return res.status(404).json({ exists: false, error: 'رابط التسجيل غير صالح أو غير موجود' });
   }
@@ -114,6 +120,8 @@ router.get('/invite/:username', (req, res) => {
     exists: true,
     claimed: false,
     username: invite.username,
+    exam_id: invite.exam_id || 1,
+    exam_title: invite.exam_title || '',
   });
 });
 
@@ -143,12 +151,13 @@ router.post('/invite/:username/register', async (req, res) => {
       return { status: 409, error: 'تم إنشاء الحساب مسبقاً، يرجى تسجيل الدخول بكلمة المرور' };
     }
 
+    const examId = Number(invite.exam_id || 1);
     const result = db.prepare(
-      "INSERT INTO users (username, password_hash, full_name, role) VALUES (?, ?, ?, 'student')"
-    ).run(username, hash, fullName);
+      "INSERT INTO users (username, password_hash, full_name, role, default_exam_id) VALUES (?, ?, ?, 'student', ?)"
+    ).run(username, hash, fullName, examId);
 
     db.prepare("UPDATE student_invites SET claimed_at = datetime('now') WHERE id = ?").run(invite.id);
-    return { status: 200, userId: result.lastInsertRowid };
+    return { status: 200, userId: result.lastInsertRowid, examId };
   });
 
   try {
@@ -156,7 +165,7 @@ router.post('/invite/:username/register', async (req, res) => {
     if (outcome.status !== 200) {
       return res.status(outcome.status).json({ error: outcome.error });
     }
-    const user = { id: outcome.userId, username, full_name: fullName, role: 'student' };
+    const user = { id: outcome.userId, username, full_name: fullName, role: 'student', default_exam_id: outcome.examId };
     const token = jwt.sign(user, JWT_SECRET, { expiresIn: JWT_EXPIRES });
     res.json({ token, user, message: 'تم إنشاء الحساب بنجاح' });
   } catch (e) {
