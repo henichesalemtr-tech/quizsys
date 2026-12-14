@@ -282,15 +282,15 @@ async function loadFullQuestionMap(db, questions) {
 async function verifyPracticeToken(request, env) {
   const auth = request.headers.get('Authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
-  if (!token) return { error: err('مطلوب بدء جلسة تدريب صالحة', 401) };
+  if (!token) return { error: err('مطلوب بدء جلسة مراجعة صالحة', 401) };
   try {
     const payload = await verifyJwt(token, env.JWT_SECRET || DEFAULT_SECRET);
     if (payload.scope !== 'practice' || !payload.pid) {
-      return { error: err('جلسة التدريب غير صالحة', 403) };
+      return { error: err('جلسة المراجعة غير صالحة', 403) };
     }
     return { payload };
   } catch {
-    return { error: err('انتهت صلاحية جلسة التدريب، يرجى البدء من جديد', 403) };
+    return { error: err('انتهت صلاحية جلسة المراجعة، يرجى البدء من جديد', 403) };
   }
 }
 
@@ -559,7 +559,7 @@ export default {
 
         const exam = await db.prepare('SELECT * FROM exams WHERE id=? AND is_active=1').bind(examId).first();
         if (!exam) return err('هذا القسم غير متاح حالياً', 404);
-        if (!(await isPracticeEnabled(db, examId))) return err('بوابة التدريب لهذا القسم معطّلة حالياً', 403);
+        if (!(await isPracticeEnabled(db, examId))) return err('بوابة المراجعة لهذا القسم معطّلة حالياً', 403);
 
         let questions = await activePracticeQuestions(db, examId);
         if (!questions.length) return err('لا توجد أسئلة متاحة لهذا القسم بعد', 404);
@@ -586,7 +586,7 @@ export default {
         await ensurePracticeSchema(db);
         const auth = await verifyPracticeToken(request, env);
         if (auth.error) return auth.error;
-        if (Number(body.attempt_id) !== Number(auth.payload.pid)) return err('جلسة التدريب غير صالحة', 403);
+        if (Number(body.attempt_id) !== Number(auth.payload.pid)) return err('جلسة المراجعة غير صالحة', 403);
 
         const attempt = await db.prepare("SELECT * FROM practice_attempts WHERE id=? AND status='in_progress'").bind(auth.payload.pid).first();
         if (!attempt) return err('لم يتم العثور على المحاولة أو تم تسليمها', 404);
@@ -603,7 +603,7 @@ export default {
         await ensurePracticeSchema(db);
         const auth = await verifyPracticeToken(request, env);
         if (auth.error) return auth.error;
-        if (Number(body.attempt_id) !== Number(auth.payload.pid)) return err('جلسة التدريب غير صالحة', 403);
+        if (Number(body.attempt_id) !== Number(auth.payload.pid)) return err('جلسة المراجعة غير صالحة', 403);
 
         const attempt = await db.prepare("SELECT * FROM practice_attempts WHERE id=? AND status='in_progress'").bind(auth.payload.pid).first();
         if (!attempt) return err('المحاولة غير موجودة أو تم تسليمها مسبقاً', 404);
@@ -634,11 +634,11 @@ export default {
         await ensurePracticeSchema(db);
         const auth = await verifyPracticeToken(request, env);
         if (auth.error) return auth.error;
-        if (Number(practiceResultMatch[1]) !== Number(auth.payload.pid)) return err('جلسة التدريب غير صالحة', 403);
+        if (Number(practiceResultMatch[1]) !== Number(auth.payload.pid)) return err('جلسة المراجعة غير صالحة', 403);
 
         const attempt = await db.prepare('SELECT * FROM practice_attempts WHERE id=?').bind(auth.payload.pid).first();
         if (!attempt) return err('لم يتم العثور على النتيجة', 404);
-        if (attempt.status === 'in_progress') return err('لم يتم تسليم التدريب بعد');
+        if (attempt.status === 'in_progress') return err('لم يتم تسليم المراجعة بعد');
 
         const questions = JSON.parse(attempt.questions_snapshot);
         const answers = JSON.parse(attempt.answers || '{}');
@@ -1155,7 +1155,7 @@ export default {
                 .bind(`practice_limit_${examId}`, String(Number.isFinite(n) && n > 0 ? Math.floor(n) : 0)).run();
             }
           }
-          return json({ message: 'تم حفظ إعدادات بوابة التدريب' });
+          return json({ message: 'تم حفظ إعدادات بوابة المراجعة' });
         }
 
         if (path === '/api/admin/practice/attempts' && method === 'GET') {
@@ -1175,7 +1175,7 @@ export default {
           await ensurePracticeSchema(db);
           const attempt = await db.prepare(`SELECT p.*, e.title as exam_title FROM practice_attempts p
             LEFT JOIN exams e ON e.id = p.exam_id WHERE p.id=?`).bind(practiceAttMatch[1]).first();
-          if (!attempt) return err('محاولة التدريب غير موجودة', 404);
+          if (!attempt) return err('محاولة المراجعة غير موجودة', 404);
           const questions = JSON.parse(attempt.questions_snapshot);
           const answers = JSON.parse(attempt.answers || '{}');
           const qMap = await loadFullQuestionMap(db, questions);
@@ -1195,8 +1195,8 @@ export default {
         if (practiceAttMatch && method === 'DELETE') {
           await ensurePracticeSchema(db);
           const r = await db.prepare('DELETE FROM practice_attempts WHERE id=?').bind(practiceAttMatch[1]).run();
-          if (!r.meta.changes) return err('محاولة التدريب غير موجودة', 404);
-          return json({ message: 'تم حذف محاولة التدريب' });
+          if (!r.meta.changes) return err('محاولة المراجعة غير موجودة', 404);
+          return json({ message: 'تم حذف محاولة المراجعة' });
         }
 
         if (path === '/api/admin/invites' && method === 'GET') {

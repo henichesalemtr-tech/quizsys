@@ -51,7 +51,7 @@
         </div>
 
         <div class="landing-cta">
-          <a href="/test" class="btn btn-on-primary btn-lg">🎯 ابدأ التدريب الحر الآن</a>
+          <a href="/test" class="btn btn-on-primary btn-lg">🎯 ابدأ المراجعة الحرة الآن</a>
           <span>بدون تسجيل أو رابط — مع التصحيح النموذجي</span>
         </div>
       </section>
@@ -414,7 +414,7 @@
     <nav class="navbar">
       <div class="navbar-brand">
         <div class="brand-icon">🎯</div>
-        <span>بوابة التدريب الحر</span>
+        <span>بوابة المراجعة الحرة</span>
       </div>
       <div class="navbar-user">
         <a href="/" class="btn btn-ghost btn-sm">🏠 الرئيسية</a>
@@ -426,10 +426,10 @@
       <!-- Setup -->
       <section id="practice-setup">
         <div class="practice-hero">
-          <span class="landing-badge">🎯 تدريب مفتوح — بدون تسجيل</span>
+          <span class="landing-badge">🎯 مراجعة مفتوحة — بدون تسجيل</span>
           <h1>اختبر نفسك وتعلّم من التصحيح النموذجي</h1>
           <p>
-            أدخل اسمك، اختر القسم، وأجب عن الأسئلة المتاحة. في نهاية التدريب ستظهر لك
+            أدخل اسمك، اختر القسم، وأجب عن الأسئلة المتاحة. في نهاية المراجعة ستظهر لك
             علامتك، الإجابات النموذجية، والتفسير لكل سؤال، مع إمكانية تحميل الأسئلة بصيغة PDF.
           </p>
         </div>
@@ -453,10 +453,10 @@
             </div>
 
             <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-practice-start">
-              🚀 ابدأ التدريب
+              🚀 ابدأ المراجعة
             </button>
             <p class="text-muted text-center mt-2" style="font-size:.82rem">
-              لا حاجة لكلمة مرور. تُسجَّل محاولات التدريب بشكل منفصل عن الاختبارات الرسمية لدى الأستاذ.
+              لا حاجة لكلمة مرور. تُسجَّل محاولات المراجعة بشكل منفصل عن الاختبارات الرسمية لدى الأستاذ.
             </p>
           </form>
         </div>
@@ -471,7 +471,7 @@
             <span id="pr-exam-title" class="text-muted"></span>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" onclick="Practice.restart()">
-            ⇦ خروج من التدريب
+            ⇦ خروج من المراجعة
           </button>
         </div>
 
@@ -498,7 +498,7 @@
                 </button>
                 <button type="button" class="btn btn-primary btn-lg" id="pr-btn-submit"
                         style="display:none" onclick="Practice.confirmSubmit()">
-                  ✅ تسليم التدريب
+                  ✅ تسليم المراجعة
                 </button>
                 <button type="button" class="btn btn-primary" id="pr-btn-next">
                   التالي &#x276E;
@@ -530,7 +530,7 @@
 
             <div class="sidebar-card">
               <button type="button" class="btn btn-success btn-block" onclick="Practice.confirmSubmit()">
-                ✅ تسليم التدريب
+                ✅ تسليم المراجعة
               </button>
               <p class="text-muted text-center mt-2" style="font-size:.8rem">
                 ستظهر الإجابات النموذجية والتفسيرات بعد التسليم
@@ -543,7 +543,7 @@
       <!-- Practice result -->
       <section id="practice-result-view" style="display:none">
         <div class="result-hero">
-          <h2>✅ انتهى التدريب</h2>
+          <h2>✅ انتهت المراجعة</h2>
           <div class="result-score-circle" id="pr-result-circle">
             <div class="score-num" id="pr-result-score">—</div>
             <div class="score-denom" id="pr-result-total">/ —</div>
@@ -581,7 +581,7 @@
                 📄 تحميل الأسئلة على شكل PDF
               </button>
               <button type="button" class="btn btn-outline" id="pr-btn-restart">
-                🔄 تدريب جديد
+                🔄 مراجعة جديدة
               </button>
               <a href="/" class="btn btn-ghost">🏠 الرئيسية</a>
             </div>
@@ -629,7 +629,7 @@
             🗂️ بنك الأسئلة
           </li>
           <li class="admin-nav-item" data-panel="practice" onclick="Admin.switchPanel('practice')">
-            🎯 بوابة التدريب
+            🎯 بوابة المراجعة
           </li>
           <li class="admin-nav-item" data-panel="violations" onclick="Admin.switchPanel('violations')">
             🚨 مراقبة المخالفات
@@ -875,7 +875,7 @@
         <!-- Practice Portal Panel -->
         <div class="admin-panel" id="panel-practice">
           <div class="card-header" style="margin-bottom:1.25rem;border-bottom:none;padding-bottom:0">
-            <h2>🎯 بوابة التدريب الحر</h2>
+            <h2>🎯 بوابة المراجعة الحرة</h2>
             <div class="d-flex gap-2" style="flex-wrap:wrap">
               <a href="/test" target="_blank" rel="noopener" class="btn btn-outline btn-sm">🔗 فتح البوابة</a>
               <button class="btn btn-outline btn-sm" onclick="Admin.loadPractice()">🔄 تحديث</button>
@@ -883,9 +883,9 @@
           </div>
 
           <div class="card" style="margin-bottom:1rem">
-            <div class="card-header"><h3>⚙️ إعدادات بوابة التدريب</h3></div>
+            <div class="card-header"><h3>⚙️ إعدادات بوابة المراجعة</h3></div>
             <p class="text-muted" style="font-size:.88rem;margin-bottom:1rem">
-              محاولات التدريب منفصلة تماماً عن سجل الاختبارات الرسمية. عند تفعيل القسم تظهر جميع أسئلته النشطة
+              محاولات المراجعة منفصلة تماماً عن سجل الاختبارات الرسمية. عند تفعيل القسم تظهر جميع أسئلته النشطة
               للطلبة بدون رابط دعوة أو كلمة مرور. يمكنك تحديد حد أقصى لعدد الأسئلة (0 = جميع الأسئلة).
             </p>
             <div class="table-wrap">
@@ -914,12 +914,12 @@
                 </tbody>
               </table>
             </div>
-            <button class="btn btn-primary mt-3" onclick="Admin.savePracticeSettings()">💾 حفظ إعدادات التدريب</button>
+            <button class="btn btn-primary mt-3" onclick="Admin.savePracticeSettings()">💾 حفظ إعدادات المراجعة</button>
           </div>
 
           <div class="card">
             <div class="card-header">
-              <h3>📋 سجل محاولات التدريب</h3>
+              <h3>📋 سجل محاولات المراجعة</h3>
               <button class="btn btn-outline btn-sm" onclick="Admin.loadPracticeAttempts()">🔄 تحديث</button>
             </div>
             <div class="subject-tabs" id="practice-subject-tabs">
@@ -1078,8 +1078,8 @@
 <!-- Confirm Practice Submit -->
 <div class="modal-overlay" id="modal-practice-submit">
   <div class="modal">
-    <h3>✅ تأكيد تسليم التدريب</h3>
-    <p>هل أنت متأكد من تسليم التدريب وعرض التصحيح النموذجي؟</p>
+    <h3>✅ تأكيد تسليم المراجعة</h3>
+    <p>هل أنت متأكد من تسليم المراجعة وعرض التصحيح النموذجي؟</p>
     <p id="pr-submit-warning" class="alert alert-warning mt-2" style="display:none"></p>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal('modal-practice-submit')">إلغاء</button>

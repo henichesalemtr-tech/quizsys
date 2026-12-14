@@ -495,7 +495,7 @@ router.patch('/practice/settings', (req, res) => {
     }
   }
 
-  res.json({ message: 'تم حفظ إعدادات بوابة التدريب' });
+  res.json({ message: 'تم حفظ إعدادات بوابة المراجعة' });
 });
 
 router.get('/practice/attempts', (req, res) => {
@@ -519,7 +519,7 @@ router.get('/practice/attempts/:id', (req, res) => {
     LEFT JOIN exams e ON e.id = p.exam_id
     WHERE p.id=?
   `).get(req.params.id);
-  if (!attempt) return res.status(404).json({ error: 'محاولة التدريب غير موجودة' });
+  if (!attempt) return res.status(404).json({ error: 'محاولة المراجعة غير موجودة' });
 
   const questions = JSON.parse(attempt.questions_snapshot);
   const answers = JSON.parse(attempt.answers || '{}');
@@ -546,8 +546,8 @@ router.get('/practice/attempts/:id', (req, res) => {
 
 router.delete('/practice/attempts/:id', (req, res) => {
   const result = db.prepare('DELETE FROM practice_attempts WHERE id=?').run(req.params.id);
-  if (!result.changes) return res.status(404).json({ error: 'محاولة التدريب غير موجودة' });
-  res.json({ message: 'تم حذف محاولة التدريب' });
+  if (!result.changes) return res.status(404).json({ error: 'محاولة المراجعة غير موجودة' });
+  res.json({ message: 'تم حذف محاولة المراجعة' });
 });
 
 // ════════════════════════════════════════════════════════

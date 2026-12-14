@@ -651,7 +651,7 @@ const App = {
     showPage('page-landing');
     const navActions = el('landing-nav-actions');
     if (navActions) {
-      let html = '<a href="/test" class="btn btn-outline btn-sm">🎯 بوابة التدريب الحر</a>';
+      let html = '<a href="/test" class="btn btn-outline btn-sm">🎯 بوابة المراجعة الحرة</a>';
       if (API.token && this.user && this.user.role === 'admin') {
         html += ' <a href="/admin-sa" class="btn btn-outline btn-sm">⚙️ لوحة التحكم</a>';
       }
@@ -1262,7 +1262,7 @@ const Practice = {
 
   async init() {
     showPage('page-practice');
-    document.title = 'بوابة التدريب الحر — QuizSys';
+    document.title = 'بوابة المراجعة الحرة — QuizSys';
     this._bindOnce();
     await this._loadInfo();
     await this._restoreSession();
@@ -1315,7 +1315,7 @@ const Practice = {
 
       if (!info.enabled) {
         if (note) {
-          note.textContent = 'بوابة التدريب غير مفعّلة حالياً. يرجى المحاولة لاحقاً.';
+          note.textContent = 'بوابة المراجعة غير مفعّلة حالياً. يرجى المحاولة لاحقاً.';
           note.classList.remove('hidden');
         }
         const btn = el('btn-practice-start');
@@ -1323,7 +1323,7 @@ const Practice = {
       }
     } catch (e) {
       if (note) {
-        note.textContent = e.message || 'تعذر تحميل بيانات التدريب.';
+        note.textContent = e.message || 'تعذر تحميل بيانات المراجعة.';
         note.classList.remove('hidden');
       }
     }
@@ -1394,7 +1394,7 @@ const Practice = {
     } catch (e) {
       toast(e.message, 'danger', 5000);
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '🚀 ابدأ التدريب'; }
+      if (btn) { btn.disabled = false; btn.textContent = '🚀 ابدأ المراجعة'; }
     }
   },
 
@@ -1645,7 +1645,7 @@ const Practice = {
       <html lang="ar" dir="rtl">
       <head>
         <meta charset="UTF-8">
-        <title>أسئلة التدريب — ${escapeHtml(this.result.exam_title || '')}</title>
+        <title>أسئلة المراجعة — ${escapeHtml(this.result.exam_title || '')}</title>
         <style>
           @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap');
           * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1673,7 +1673,7 @@ const Practice = {
       <body>
         <div class="toolbar">
           <div>
-            <h1>أسئلة التدريب — ${escapeHtml(this.result.exam_title || '')}</h1>
+            <h1>أسئلة المراجعة — ${escapeHtml(this.result.exam_title || '')}</h1>
             <div class="meta">
               الطالب: <strong>${escapeHtml(this.result.full_name || '')}</strong>
               &nbsp;•&nbsp; العلامة: <strong>${this.result.score} / ${total}</strong>
@@ -2604,7 +2604,7 @@ const Admin = {
     const attempts = all.filter(a => Number(a.exam_id || 1) === this._practiceSubject);
 
     if (!attempts.length) {
-      tbody.innerHTML = '<tr><td colspan="9" class="text-muted text-center" style="padding:2rem">لا توجد محاولات تدريب في هذا القسم بعد</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="text-muted text-center" style="padding:2rem">لا توجد محاولات مراجعة في هذا القسم بعد</td></tr>';
       return;
     }
 
@@ -2620,7 +2620,7 @@ const Admin = {
           <td><span class="badge ${a.exam_id === 2 ? 'badge-primary' : 'badge-gray'}">${escapeHtml(examLabel)}</span></td>
           <td>${qCount}</td>
           <td>${submitted ? `<strong>${a.score} / ${a.total_possible}</strong>` : '—'}</td>
-          <td>${submitted ? '<span class="badge badge-success">مكتمل</span>' : '<span class="badge badge-warning">قيد التدريب</span>'}</td>
+          <td>${submitted ? '<span class="badge badge-success">مكتمل</span>' : '<span class="badge badge-warning">قيد المراجعة</span>'}</td>
           <td>${formatDate(a.started_at)}</td>
           <td>${formatDate(a.submitted_at)}</td>
           <td>
@@ -2659,10 +2659,10 @@ const Admin = {
   },
 
   async deletePracticeAttempt(id) {
-    if (!confirm('هل تريد حذف محاولة التدريب هذه نهائياً؟')) return;
+    if (!confirm('هل تريد حذف محاولة المراجعة هذه نهائياً؟')) return;
     try {
       await API.del(`/admin/practice/attempts/${id}`);
-      toast('تم حذف محاولة التدريب', 'success');
+      toast('تم حذف محاولة المراجعة', 'success');
       this.loadPracticeAttempts();
     } catch (e) { toast(e.message, 'danger'); }
   },

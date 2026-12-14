@@ -105,20 +105,20 @@ function verifyPracticeToken(req) {
   const auth = req.headers['authorization'] || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
   if (!token) {
-    const err = new Error('مطلوب بدء جلسة تدريب صالحة');
+    const err = new Error('مطلوب بدء جلسة مراجعة صالحة');
     err.status = 401;
     throw err;
   }
   try {
     const payload = jwt.verify(token, JWT_SECRET);
     if (payload.scope !== 'practice' || !payload.pid) {
-      const err = new Error('جلسة التدريب غير صالحة');
+      const err = new Error('جلسة المراجعة غير صالحة');
       err.status = 403;
       throw err;
     }
     return payload;
   } catch (e) {
-    const err = new Error(e.status ? e.message : 'انتهت صلاحية جلسة التدريب، يرجى البدء من جديد');
+    const err = new Error(e.status ? e.message : 'انتهت صلاحية جلسة المراجعة، يرجى البدء من جديد');
     err.status = e.status || 403;
     throw err;
   }
@@ -209,7 +209,7 @@ router.post('/start', (req, res) => {
   const exam = db.prepare('SELECT * FROM exams WHERE id=? AND is_active=1').get(examId);
   if (!exam) return res.status(404).json({ error: 'هذا القسم غير متاح حالياً' });
   if (!isPracticeEnabled(examId)) {
-    return res.status(403).json({ error: 'بوابة التدريب لهذا القسم معطّلة حالياً' });
+    return res.status(403).json({ error: 'بوابة المراجعة لهذا القسم معطّلة حالياً' });
   }
 
   let questions = activeQuestionsForExam(examId);
@@ -260,7 +260,7 @@ router.patch('/answer', (req, res) => {
 
   const { attempt_id, question_id, answer } = req.body || {};
   if (Number(attempt_id) !== Number(payload.pid)) {
-    return res.status(403).json({ error: 'جلسة التدريب غير صالحة' });
+    return res.status(403).json({ error: 'جلسة المراجعة غير صالحة' });
   }
 
   const attempt = db.prepare(
@@ -295,7 +295,7 @@ router.post('/submit', (req, res) => {
 
   const { attempt_id, answers: finalAnswers } = req.body || {};
   if (Number(attempt_id) !== Number(payload.pid)) {
-    return res.status(403).json({ error: 'جلسة التدريب غير صالحة' });
+    return res.status(403).json({ error: 'جلسة المراجعة غير صالحة' });
   }
 
   const attempt = db.prepare(
@@ -348,13 +348,13 @@ router.get('/result/:id', (req, res) => {
   }
 
   if (Number(req.params.id) !== Number(payload.pid)) {
-    return res.status(403).json({ error: 'جلسة التدريب غير صالحة' });
+    return res.status(403).json({ error: 'جلسة المراجعة غير صالحة' });
   }
 
   const attempt = db.prepare('SELECT * FROM practice_attempts WHERE id=?').get(payload.pid);
   if (!attempt) return res.status(404).json({ error: 'لم يتم العثور على النتيجة' });
   if (attempt.status === 'in_progress') {
-    return res.status(400).json({ error: 'لم يتم تسليم التدريب بعد' });
+    return res.status(400).json({ error: 'لم يتم تسليم المراجعة بعد' });
   }
 
   const graded = gradeAttempt(attempt);
